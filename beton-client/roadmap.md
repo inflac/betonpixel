@@ -1,0 +1,1 @@
+betonpixel-client --server http://betonpixel.de:80 --key <KEY>

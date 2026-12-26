@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+
+{% block title %}File Upload{% endblock %}
+
+{% block head %}
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.5.4/socket.io.min.js" integrity="sha384-/KNQL8Nu5gCHLqwqfQjA689Hhoqgi2S84SNUxC3roTe4EhJ9AfLkp8QiQcU8AMzI" crossorigin="anonymous"></script>
+{% endblock %}
+
+{% block content %}
+    <div class="head-container">
+    {% if message %}
+    <h1>{{ message }}</h1>
+    {% endif %}
+    </div>
+    
+    <div class="image-reflection-container">
+    {% if not message %}
+    <h1>Welcome to</h1><h2 style="color: var(--color-primary)">Betonpixel</h2>
+    {% endif %}
+    </div>
+{% endblock %}
+
+{% block scripts %}
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const rotatingImage = document.getElementById('rotatingImage');
+            let rotationDirection = 1;  // 1 for clockwise, -1 for counterclockwise
+            let animationDuration = 12; // Initial duration for rotation in seconds
+    
+            function rotateImage() {            animationDuration = Math.floor(Math.random() * 10) + 5;  // Random duration between 5s and 15s
+                // Change direction randomly and apply rotation
+                rotationDirection *= -1;  // Toggle direction
+                animationDuration = Math.floor(Math.random() * 10) + 5;  // Random duration between 5s and 15s
+    
+                // Apply the rotation transformation
+                rotatingImage.style.transition = `transform ${animationDuration}s linear`;  // Update the transition duration
+                rotatingImage.style.transform = `rotate(${360 * rotationDirection}deg)`; // Apply the rotation
+            }
+    
+            // Rotate every 10-20 seconds with a random direction change
+            setInterval(rotateImage, Math.floor(Math.random() * 1000) + 3000);  // Random interval between 1s and 3s
+    
+            // Initial rotation
+            rotateImage();
+        });
+    </script>
+{% endblock %}

@@ -1,0 +1,11 @@
+[package]
+name = "beton-client"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+clap = { version = "4.5.53", features = ["derive"] }
+image = "0.25.6"
+reqwest = { version = "0.12.28", features = ["blocking"] }
+serde = { version = "1.0.228", features = ["derive"] }
+serde_json = "1.0.148"

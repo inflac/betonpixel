@@ -1,0 +1,217 @@
+use std::io::{self, Write};
+use std::sync::{Arc, atomic::{AtomicBool, Ordering}};
+use std::thread;
+use std::time::{Duration, Instant};
+use std::net::TcpStream;
+
+use std::collections::hash_map::DefaultHasher;
+use std::hash::{Hash, Hasher};
+
+use clap::Parser;
+use reqwest::blocking::Client;
+use serde::Deserialize;
+
+use std::path::{Path, PathBuf};
+
+//
+// ================= CLI =================
+//
+#[derive(Parser, Debug)]
+#[command(author, version, about)]
+struct Args {
+    #[arg(short, long)]
+    server: String,
+
+    #[arg(short, long)]
+    token: String,
+
+    #[arg(short, long, default_value_t = 1)]
+    connections: usize,
+}
+
+//
+// ================= CONFIG =================
+//
+#[derive(Debug, Deserialize, Clone, Hash)]
+struct Config {
+    draw_mode: String,
+    image_path: String,
+    offset_x: i32,
+    offset_y: i32,
+    port: u16,
+    server: String,
+}
+
+//
+// ================= NETWORK =================
+//
+fn send_pixel(
+    stream: &mut TcpStream,
+    x: u16,
+    y: u16,
+    r: u8,
+    g: u8,
+    b: u8,
+    a: u8,
+) -> io::Result<()> {
+    if a == 255 {
+        write!(stream, "PX {} {} {:02x}{:02x}{:02x}\n", x, y, r, g, b)?;
+    } else {
+        write!(
+            stream,
+            "PX {} {} {:02x}{:02x}{:02x}{:02x}\n",
+            x, y, r, g, b, a
+        )?;
+    }
+    Ok(())
+}
+
+//
+// ================= IMAGE =================
+//
+fn load_image(path: &Path) -> Vec<[u16; 6]> {
+    let img = image::open(path).expect("Failed to open image").to_rgba8();
+    let (w, h) = img.dimensions();
+
+    let mut pixels = Vec::new();
+    for y in 0..h {
+        for x in 0..w {
+            let p = img.get_pixel(x, y);
+            if p[3] > 0 {
+                pixels.push([x as u16, y as u16, p[0] as u16, p[1] as u16, p[2] as u16, p[3] as u16]);
+            }
+        }
+    }
+    pixels
+}
+
+//
+// ================= WORKER =================
+//
+fn worker(
+    id: usize,
+    running: Arc<AtomicBool>,
+    cfg: Arc<Config>,
+    pixels: Arc<Vec<[u16; 6]>>,
+) {
+    thread::spawn(move || {
+        println!("[Worker {id}] started");
+
+        while running.load(Ordering::Relaxed) {
+            let mut stream = match TcpStream::connect(format!("{}:{}", cfg.server, cfg.port)) {
+                Ok(s) => s,
+                Err(e) => {
+                    eprintln!("[Worker {id}] connect failed: {e}");
+                    thread::sleep(Duration::from_secs(2));
+                    continue;
+                }
+            };
+
+            for px in pixels.iter() {
+                if !running.load(Ordering::Relaxed) {
+                    break;
+                }
+
+                if send_pixel(
+                    &mut stream,
+                    (px[0] as i32 + cfg.offset_x) as u16,
+                    (px[1] as i32 + cfg.offset_y) as u16,
+                    px[2] as u8,
+                    px[3] as u8,
+                    px[4] as u8,
+                    px[5] as u8,
+                )
+                .is_err()
+                {
+                    break;
+                }
+            }
+        }
+
+        println!("[Worker {id}] stopped");
+    });
+}
+
+//
+// ================= MAIN =================
+//
+fn main() {
+    let args = Args::parse();
+    let client = Client::new();
+
+    let config_url = format!("{}/get_config", args.server);
+    let mut last_fetch = Instant::now();
+    let mut last_hash = 0u64;
+
+    let mut workers_running = Arc::new(AtomicBool::new(false));
+
+    loop {
+        if last_fetch.elapsed() >= Duration::from_secs(15) {
+            let cfg_text = match client.get(&config_url)
+                .header("X-API-Token", &args.token)
+                .send()
+                .and_then(|r| r.text())
+            {
+                Ok(t) => t,
+                Err(e) => {
+                    eprintln!("Config fetch failed: {}", e);
+                    thread::sleep(Duration::from_secs(5));
+                    continue;
+                }
+            };
+
+            let cfg: Config = match serde_json::from_str(&cfg_text) {
+                Ok(c) => c,
+                Err(e) => {
+                    eprintln!("Invalid config JSON: {}", e);
+                    continue;
+                }
+            };
+
+            let mut hasher = DefaultHasher::new();
+            cfg.hash(&mut hasher);
+            let hash = hasher.finish();
+
+
+            if hash != last_hash {
+                println!("New config detected!");
+
+                let img_url = format!("{}/{}", args.server, cfg.image_path);
+
+                // Endung aus dem Pfad extrahieren (z. B. "png")
+                let extension = Path::new(&img_url)
+                    .extension()
+                    .and_then(|ext| ext.to_str())
+                    .unwrap_or("");
+
+                // Zielpfad bauen: ./images/pixelimg.<ext>
+                let img_path: PathBuf = if extension.is_empty() {
+                    PathBuf::from("images/pixelimg")
+                } else {
+                    PathBuf::from("images").join(format!("pixelimg.{}", extension))
+                };
+
+                let mut resp = client.get(&img_url).send().unwrap();
+                let mut file = std::fs::File::create(&img_path).unwrap();
+                std::io::copy(&mut resp, &mut file).unwrap();
+
+                let pixels = Arc::new(load_image(&img_path));
+
+                // stop old workers
+                workers_running.store(false, Ordering::Relaxed);
+                thread::sleep(Duration::from_millis(200));
+
+                // start new workers
+                let running = Arc::new(AtomicBool::new(true));
+                for i in 0..args.connections {
+                    worker(i, running.clone(), Arc::new(cfg.clone()), pixels.clone());
+                }
+
+                workers_running = running;
+                last_hash = hash;
+            }
+
+            last_fetch = Instant::now();
+        }
+    }
+}

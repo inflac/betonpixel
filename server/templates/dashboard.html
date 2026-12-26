@@ -1,0 +1,227 @@
+{% extends "base.html" %}
+
+{% block title %}File Upload{% endblock %}
+
+{% block head %}
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.5.4/socket.io.min.js" integrity="sha384-/KNQL8Nu5gCHLqwqfQjA689Hhoqgi2S84SNUxC3roTe4EhJ9AfLkp8QiQcU8AMzI" crossorigin="anonymous"></script>
+{% endblock %}
+
+{% block content %}
+    <div class="head-container">
+        <div class="file-upload-container">
+            <h1>Upload a File</h1>
+            <form action="/upload" method="POST" enctype="multipart/form-data" class="upload-form">
+                <input type="file" name="file">
+                <input type="hidden" id="csrf_token" name="csrf_token" value="{{ csrf_token() }}" />  
+                <button type="submit" class="green-button">Upload</button>
+            </form>
+        </div>
+        <div class="config-container">
+            <h1>Config</h1>
+            <!-- Server | Port -->
+            <div class="input-group">
+                <label for="server">Server</label>
+                <input type="text" id="server" name="server" placeholder="Server" value="{{ config.server if config.server}}">
+                <label for="port">Port</label>
+                <input type="number" id="port" name="port" placeholder="Port" value="{{ config.port if config.port}}">
+            </div>
+
+            <!-- Offset X | Offset Y -->
+            <div class="input-group">
+                <label for="offset-x">Offset X</label>
+                <input type="number" id="offset-x" name="offset-x" placeholder="Offset X" value="{{ config.offset_x if config.offset_x}}">
+                <label for="offset-y">Offset Y</label>
+                <input type="number" id="offset-y" name="offset-y" placeholder="Offset Y" value="{{ config.offset_y if config.offset_y}}">
+            </div>
+
+            <!-- Type -->
+            <div class="input-group">
+                <select name="pattern" id="pattern">
+                    <option value="a" {% if config.pattern == 'a' %}selected{% endif %}>a</option>
+                    <option value="b" {% if config.pattern == 'b' %}selected{% endif %}>b</option>
+                    <option value="c" {% if config.pattern == 'c' %}selected{% endif %}>c</option>
+                    <option value="d" {% if config.pattern == 'd' %}selected{% endif %}>d</option>
+                </select>
+            </div>
+        </div>
+    </div>
+
+    <div class="image-reflection-container">
+        <h2>Wir betonieren folgendes Bild:</h2>
+        <div class="image-container">
+            {% if image %}
+            <div class="image-item">
+                <div class="image-wrapper">
+                    <img id="image" src="{{ url_for('static', filename='uploads/' + image) }}" alt="{{ image }}">
+                </div>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+{% endblock %}
+
+{% block scripts %}
+{% if logout_message %}
+    <script>
+        // Set the logout message
+        document.getElementById('logoutMessage').textContent = '{{ logout_message }}';
+        
+        // Show the modal
+        var modal = document.getElementById('logoutModal');
+        modal.style.display = 'block';
+        
+        // Close the modal when clicking on the close button
+        document.querySelector('.close').onclick = function() {
+            modal.style.display = 'none';
+        }
+    </script>
+{% endif %}
+
+
+<script>
+    document.addEventListener('DOMContentLoaded', () => {
+        // Ensure the CSRF token is available
+        const csrfTokenElement = document.querySelector('#csrf_token');
+        
+        if (!csrfTokenElement) {
+            console.error('CSRF token element not found!');
+            return;
+        }
+
+        const csrfToken = csrfTokenElement.value;
+
+        // Establish WebSocket connection
+        var socket = io.connect('http://' + document.domain + ':' + location.port);
+
+        // Listen for image updates from the server
+        socket.on('image_update', function(data) {
+            if (data.image_url) {
+                var imageElement = document.getElementById('image');
+                
+                // Add a cache-busting query string (timestamp)
+                var newImageUrl = data.image_url + '?t=' + new Date().getTime(); // Timestamp as cache-buster
+                
+                imageElement.src = newImageUrl;  // Update the image source
+            }
+        });
+
+        // Listen for config updates from the server
+        socket.on('config_update', function(data) {
+            if (data) {
+                // Update the config fields on the webpage
+                document.getElementById('server').value = data.server || '';
+                document.getElementById('port').value = data.port || '';
+                document.getElementById('offset-x').value = data.offset_x || '';
+                document.getElementById('offset-y').value = data.offset_y || '';
+                document.getElementById('pattern').value = data.pattern || '';
+            }
+        });
+
+        // Optional: If you want to prevent form submission reload
+        const form = document.querySelector('.upload-form');
+        form.addEventListener('submit', function(event) {
+            event.preventDefault();  // Prevent default form submission (page reload)
+
+            const formData = new FormData(form);
+            fetch('/upload', {
+                method: 'POST',
+                body: formData
+            })
+            .then(response => response.json())
+            .then(data => {
+                console.log('Upload successful:', data);
+            })
+            .catch(error => {
+                console.error('Error uploading file:', error);
+            });
+        });
+
+        // Select all inputs and the select element
+        const inputs = document.querySelectorAll('.input-group input');
+        const select = document.querySelector('#pattern');
+
+        // Object to store the updated values
+        const config = {
+            server: document.querySelector('#server').value || '',
+            port: document.querySelector('#port').value || '',
+            offsetX: document.querySelector('#offset-x').value || 0,
+            offsetY: document.querySelector('#offset-y').value || 0,
+            pattern: document.querySelector('#pattern').value || '',
+        };
+
+        let updateTimeout; // Timeout to delay POST requests
+
+        // Function to send POST request
+        async function sendUpdate() {
+            try {
+                const response = await fetch('/update_config', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRFToken': csrfToken
+                    },
+                    body: JSON.stringify(config),
+                });
+
+                if (!response.ok) {
+                    console.error('Failed to update config:', response.statusText);
+                } else {
+                    console.log('Config successfully updated');
+                }
+            } catch (error) {
+                console.error('Error updating config:', error);
+            }
+        }
+
+        // Function to handle input updates
+        function updateConfig(event) {
+            const { id, value } = event.target;
+
+            switch (id) {
+                case 'server':
+                    config.server = value;
+                    break;
+                case 'port':
+                    config.port = value;
+                    break;
+                case 'offset-x':
+                    config.offsetX = value;
+                    break;
+                case 'offset-y':
+                    config.offsetY = value;
+                    break;
+                default:
+                    break;
+            }
+
+            console.log('Updated Config:', config);
+
+            // Clear existing timeout and set a new one
+            clearTimeout(updateTimeout);
+            updateTimeout = setTimeout(() => {
+                sendUpdate(); // Send updated config after delay
+            }, 500); // Delay in milliseconds
+        }
+
+        // Function to handle select updates
+        function updateSelect(event) {
+            config.pattern = event.target.value;
+            console.log('Updated Config:', config); // Logs updated configuration
+
+            // Clear existing timeout and set a new one
+            clearTimeout(updateTimeout);
+            updateTimeout = setTimeout(() => {
+                sendUpdate(); // Send updated config after delay
+            }, 300); // Delay in milliseconds
+        }
+
+        // Attach event listeners to inputs
+        inputs.forEach(input => {
+            input.addEventListener('input', updateConfig);
+        });
+
+        // Attach event listener to the select element
+        select.addEventListener('change', updateSelect);
+    });
+</script>
+{% endblock %}

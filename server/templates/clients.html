@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+
+{% block title %}Clients{% endblock %}
+
+{% block head %}
+    <script src="{{ url_for('static', filename='js/input_update.js') }}"></script>
+{% endblock %}
+
+{% block content %}
+    <div class="head-container">
+        <h1>Register New Client</h1>
+        <!-- Form to add a new client IP -->
+        <div class="client-registration">
+            <form action="{{ url_for('clients') }}" method="POST">
+                <label for="ip">IP Address:</label>
+                <input type="text" id="ip" name="ip" placeholder="Enter IP Address" required>
+                <input type="hidden" id="csrf_token" name="csrf_token" value="{{ csrf_token() }}" />  
+                <button type="submit" class="register-button">Register Client</button>
+            </form>
+        </div>
+    </div>
+
+    <div class="table-container">
+        <h2>Currently Connected Clients</h2>
+
+        <!-- Table with IP addresses and connection times -->
+        <table class="clients-table">
+            <thead>
+                <tr>
+                    <th>IP Address</th>
+                    <th>Connected Since</th>
+                    <th>Secret Key</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for client in clients %}
+                <tr>
+                    <td>{{ client.ip }}</td>
+                    <td>{{ client.register_date.strftime("%Y-%m-%d %H:%M:%S") }}</td>
+                    <td>
+                        <div class="secret-key-container">
+                            <span class="hidden-key">******</span>
+                            <span class="visible-key" style="display: none;">{{ client.secret }}</span>
+                            <button type="button" class="show-button" onclick="toggleKey(this)">Show</button>
+                            <button type="button" class="copy-button" onclick="copyKey(this)">Copy</button>
+                        </div>
+                    </td>
+                    <td>
+                        <form action="{{ url_for('kick_client', ip=client.ip) }}" method="POST">
+                            <input type="hidden" id="csrf_token" name="csrf_token" value="{{ csrf_token() }}" />  
+                            <button type="submit" class="kick-button">Kick</button>
+                        </form>                            
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        <script>
+            function toggleKey(button) {
+                const container = button.closest('.secret-key-container');
+                const hiddenKey = container.querySelector('.hidden-key');
+                const visibleKey = container.querySelector('.visible-key');
+        
+                if (hiddenKey.style.display === 'none') {
+                    hiddenKey.style.display = 'inline';
+                    visibleKey.style.display = 'none';
+                    button.textContent = 'Show';
+                } else {
+                    hiddenKey.style.display = 'none';
+                    visibleKey.style.display = 'inline';
+                    button.textContent = 'Hide';
+                }
+            }
+        
+            function copyKey(button) {
+                const container = button.closest('.secret-key-container');
+                const hiddenKey = container.querySelector('.visible-key'); // Fetch the secret key directly
+
+                navigator.clipboard.writeText(hiddenKey.textContent).then(() => {
+                    alert('Secret key copied to clipboard!');
+                }).catch(err => {
+                    console.error('Could not copy text: ', err);
+                });
+            }
+        </script>
+    </div>
+{% endblock %}

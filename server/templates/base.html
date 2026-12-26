@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="{{ theme }}">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Betonpixel{% endblock %}</title>
+    <link rel="stylesheet" type="text/css" href="{{ url_for('static', filename='css/style.css') }}">
+    {% block head %}{% endblock %}
+</head>
+<body>
+    <header>
+        <div class="menu-container">
+            <nav class="menu">
+                <form class="theme-form" action="{{ url_for('set_theme') }}" method="POST">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <select name="theme" aria-label="Theme" onchange="this.form.submit()">
+                        {% for id, label in themes.items() %}
+                        <option value="{{ id }}" {% if id == theme %}selected{% endif %}>{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                </form>
+                {% if session.get('token') %}
+                <a href="{{ url_for('dashboard') }}" {% if request.path == url_for('dashboard') %}class="selected"{% endif %}>Home</a>
+                <a href="{{ url_for('clients') }}" {% if request.path == url_for('clients') %}class="selected"{% endif %}>Clients</a>
+                {% if session.get('admin') %}
+                <a href="{{ url_for('users') }}" {% if request.path == url_for('users') %}class="selected"{% endif %}>Users</a>
+                {% endif %}
+                <a class="logout-button" href="{{ url_for('logout') }}">Logout</a>
+                {% else %}
+                <a href="{{ url_for('dashboard') }}">Login</a>
+                {% endif %}
+            </nav>
+        </div>
+    </header>
+
+    {% block content %}{% endblock %}
+
+    <div class="footer-spacer"></div>
+
+    <footer>
+        <img src="{{ url_for('static', filename='assets/footer_logo_38c3.svg') }}" alt="Footer Logo" class="footer-image">
+    </footer>
+
+    {% block scripts %}{% endblock %}
+</body>
+</html>

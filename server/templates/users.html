@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+
+{% block title %}Users{% endblock %}
+
+{% block head %}
+    <script src="{{ url_for('static', filename='js/input_update.js') }}"></script>
+{% endblock %}
+
+{% block content %}
+    <div class="head-container">
+        <h1>Add New Users</h1>
+        <!-- Form to add a new Users -->
+        <div class="user-registration">
+            <form action="{{ url_for('users') }}" method="POST">
+                <label for="username">Github Username</label>
+                <input type="text" id="username" name="username" placeholder="Enter Github Username" required>
+                <input type="hidden" id="csrf_token" name="csrf_token" value="{{ csrf_token() }}" />  
+                <button type="submit" class="register-button">Register User</button>
+                <br>
+                <label for="admin">Admin</label>
+                <input type="checkbox" id="admin" name="admin">
+            </form>
+        </div>
+    </div>
+
+    <div class="table-container">
+        <h2>Users</h2>
+
+        <!-- Table with usernames and last login time -->
+        <table class="clients-table">
+            <thead>
+                <tr>
+                    <th>Github Username</th>
+                    <th>Last Login</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for user in users %}
+                <tr>
+                    <td>{{ user.name }}{% if user.admin %} (admin){% endif %}</td>
+                    {% if user.last_login_date %}
+                    <td>{{ user.last_login_date.strftime("%Y-%m-%d %H:%M:%S") }}</td>
+                    {% else %}
+                    <td>Never</td>
+                    {% endif %}
+                    <td>
+                        <form action="{{ url_for('kick_user', username=user.name) }}" method="POST">
+                            <input type="hidden" id="csrf_token" name="csrf_token" value="{{ csrf_token() }}" />  
+                            <button type="submit" class="kick-button">Kick</button>
+                        </form>                            
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+{% endblock %}

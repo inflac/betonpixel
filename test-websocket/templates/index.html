@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Image Upload</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.0.1/socket.io.min.js"></script>
+</head>
+<body>
+
+    <h1>Upload Image</h1>
+
+    <!-- Form for uploading an image -->
+    <form id="uploadForm" enctype="multipart/form-data">
+        <input type="file" name="file" id="fileInput" required>
+        <button type="submit">Upload</button>
+    </form>
+
+    <div id="imageContainer">
+        <img id="uploadedImage" src="" alt="Uploaded Image" />
+    </div>
+
+    <script>
+        // Connect to the SocketIO server
+        const socket = io.connect('http://localhost:5000');
+    
+        // Prevent form submission reload
+        const form = document.getElementById('uploadForm');
+        form.addEventListener('submit', function(event) {
+            event.preventDefault();  // Prevent default form submission (page reload)
+    
+            const formData = new FormData(form);
+            fetch('/upload', {
+                method: 'POST',
+                body: formData
+            })
+            .then(response => response.json())
+            .then(data => {
+                console.log('Upload successful:', data);
+            })
+            .catch(error => {
+                console.error('Error uploading file:', error);
+            });
+        });
+    
+        // Listen for 'image_update' events from the server
+        socket.on('image_update', function(data) {
+            const imageElement = document.getElementById('uploadedImage');
+            
+            // Append a cache-busting parameter (timestamp or random value)
+            const newImageUrl = data.image_url + '?t=' + new Date().getTime(); // Timestamp as cache-buster
+            
+            imageElement.src = newImageUrl;  // Update the image source
+        });
+    </script>    
+</body>
+</html>
