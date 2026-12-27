@@ -1,0 +1,5 @@
+{
+    "name": "UDP",
+    "transport": "udp",
+    "template": "PX {x} {y} {color}\n"
+}

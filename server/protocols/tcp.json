@@ -1,0 +1,5 @@
+{
+    "name": "TCP",
+    "transport": "tcp",
+    "template": "PX {x} {y} {color}\n"
+}

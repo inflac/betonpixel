@@ -1,0 +1,5 @@
+{
+    "name": "HTTP",
+    "transport": "http",
+    "template": "http://{server}:{port}/?x={x}&y={y}&color={color}"
+}

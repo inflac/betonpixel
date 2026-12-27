@@ -1,0 +1,4 @@
+{
+    "name": "Circle (inside out)",
+    "key": "hypot(x - w/2, y - h/2)"
+}

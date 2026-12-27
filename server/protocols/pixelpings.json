@@ -1,0 +1,8 @@
+{
+    "name": "Pixelpings 40C3 (Ping)",
+    "transport": "ping",
+    "template": "2001:678:ed0:1225:{x}:{y}:{r}{g}:{b}00",
+    "rate": 48000,
+    "width": 2560,
+    "height": 1440
+}

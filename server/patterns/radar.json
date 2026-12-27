@@ -1,0 +1,4 @@
+{
+    "name": "Radar sweep",
+    "key": "atan2(y - h/2, x - w/2)"
+}

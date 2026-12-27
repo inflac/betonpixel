@@ -1,0 +1,5 @@
+{
+    "name": "Ping (IPv6)",
+    "transport": "ping",
+    "template": "{server}:{x}:{y}:{r}{g}:{b}00"
+}

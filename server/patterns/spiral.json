@@ -1,0 +1,4 @@
+{
+    "name": "Spiral (outside in)",
+    "key": "10*min(x, y, w-1-x, h-1-y) + atan2(y - h/2, x - w/2)"
+}

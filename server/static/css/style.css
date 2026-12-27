@@ -1,54 +1,9 @@
-@font-face {
-    font-family: 'pilowlava';
-    src: URL('fonts/pilowlava/Fonts/webfonts/Pilowlava-Regular.woff2') format('woff2');
-}
-
-@font-face {
-    font-family: 'spacegrotesk';
-    src: URL('fonts/space-grotesk-1.1.4/webfont/SpaceGrotesk-Regular.woff2') format('woff2');
-    src: URL('fonts/space-grotesk-1.1.4/webfont/SpaceGrotesk-Bold.woff2') format('woff2');
-    src: URL('fonts/space-grotesk-1.1.4/webfont/SpaceGrotesk-Light.woff2') format('woff2');
-    src: URL('fonts/space-grotesk-1.1.4/webfont/SpaceGrotesk-Medium.woff2') format('woff2');
-    src: URL('fonts/space-grotesk-1.1.4/webfont/SpaceGrotesk-SemiBold.woff2') format('woff2');
-}
-
-@font-face {
-    font-family: 'space-mono';
-    src: URL('fonts/space-mono/SpaceMono-Regular.ttf') format('truetype');
-}
-
-@font-face {
-    font-family: 'uncut-sans';
-    src: URL('fonts/uncut-sans/Webfonts/UncutSans-Regular.woff2') format('woff2');
-}
-
-:root {
-    --color-primary: #FF5053;
-    --color-highlight: #FEF2FF;
-    --color-accent-a: #B2AAFF;
-    --color-accent-b: #6A5FDB;
-    --color-accent-c: #29114C;
-    --color-accent-d: #261A66;
-    --color-accent-e: #190B2F;
-    --color-background: #0F000A;
-}
-
-[data-theme="40c3"] {
-    --color-primary: #75B54B;
-    --color-highlight: #13AEA3;
-    --color-accent-a: #999FCD;
-    --color-accent-b: #B78FBF;
-    --color-accent-c: #EB5D9D;
-    --color-accent-d: #EB6F83;
-    --color-accent-e: #F28931;
-    --color-background: rgb(80,45,100);
-}
-
+/* Layout only. Colors, fonts and shapes come from themes/<id>/theme.css */
 
 body {
     background-color: var(--color-background);
-    color: var(--color-highlight);
-    font-family: 'spacegrotesk', sans-serif;
+    color: var(--color-text);
+    font-family: var(--font-body);
     margin: 0;
     min-height: 100vh;
     display: flex;
@@ -56,40 +11,45 @@ body {
 }
 
 h1, h2 {
-    color: var(--color-accent-b);
     text-align: center;
-    font-family: 'pilowlava', sans-serif;
+    font-family: var(--font-heading);
+}
+
+h1 {
+    color: var(--color-h1);
+    font-size: var(--font-size-h1);
+    text-transform: var(--h1-transform);
+}
+
+h2 {
+    color: var(--color-h2);
+    font-size: var(--font-size-h2);
+}
+
+.brand {
+    color: var(--color-brand);
 }
 
 label {
     font-size: 0.9rem;
-    color: var(--color-primary);
+    color: var(--color-label);
 }
 
-input {
+input, select {
+    background-color: var(--input-background);
+    color: var(--input-text);
+    color-scheme: var(--color-scheme); /* Checkboxes, file button and dropdown */
     padding: 8px;
     font-size: 0.9rem;
-    border: 1px solid #ddd;
-    border-radius: 5px;
+    font-family: var(--font-body);
+    border: var(--input-border);
+    border-radius: var(--radius);
 }
 
-input:focus {
-    border-color: var(--color-accent-b);
+input:focus, select:focus {
+    border-color: var(--input-focus-color);
     outline: none;
-    box-shadow: 0 0 5px rgba(0, 123, 255, 0.5);
-}
-
-select {
-    padding: 8px;
-    font-size: 0.9rem;
-    border: 1px solid #ddd;
-    border-radius: 5px;
-}
-
-select:focus {
-    border-color: var(--color-accent-b);
-    outline: none;
-    box-shadow: 0 0 5px rgba(0, 123, 255, 0.5);
+    box-shadow: var(--focus-shadow);
 }
 
 .center {
@@ -108,18 +68,21 @@ select:focus {
     display: flex;
     justify-content: flex-end;
     align-items: center;
-    padding: 10px 0px 10px 0px;
-    margin: 0%;
-    font-family: 'space-mono', monospace;
+    gap: var(--menu-gap);
+    padding: 10px var(--menu-gap);
+    margin: 0;
+    font-family: var(--font-menu);
+    font-size: var(--font-size-menu);
 }
 
 .menu a {
     display: block;
-    border-radius: 5px;
+    border: var(--menu-border);
+    border-radius: var(--radius);
     padding: 10px 20px;
     text-decoration: none;
-    color: var(--color-highlight);
-    background-color: var(--color-accent-e);
+    color: var(--menu-text);
+    background-color: var(--menu-background);
     transition: background-color 0.3s ease;
 }
 
@@ -127,30 +90,33 @@ select:focus {
     margin: 0 10px;
 }
 
-.menu a:hover {
-    background-color: var(--color-accent-a);
-}
-
 .menu a.selected {
-    background-color: var(--color-accent-b);
-    color: var(--color-highlight);
+    background-color: var(--menu-selected-background);
+    color: var(--menu-selected-text);
 }
 
 .menu a.logout-button {
-    background-color: var(--color-primary);
-    color: var(--color-highlight);
+    background-color: var(--menu-logout-background);
+    color: var(--menu-logout-text);
+}
+
+.menu a:not(.selected):hover {
+    background-color: var(--menu-hover-background);
+    color: var(--menu-hover-text);
 }
 
 .head-container {
     text-align: center;
     padding: 20px;
-    background-color: var(--color-accent-c);
-    font-family: 'uncut-sans', sans-serif;
+    background-color: var(--panel-background);
+    border-top: var(--panel-border);
+    border-bottom: var(--panel-border);
+    font-family: var(--font-panel);
 }
 
 
 .image-reflection-container{
-    background-image: url("/static/assets/grid-12x16.svg");
+    background-image: var(--background-pattern);
     text-align: center;
 }
 
@@ -172,7 +138,7 @@ select:focus {
     padding: 8px;
     box-sizing: border-box;
     aspect-ratio: 1;        /* Maintain aspect ratio */
-    font-family: 'spacegrotesk', sans-serif;
+    font-family: var(--font-body);
     display: flex;
     justify-content: center;  /* Center the content horizontally */
     align-items: center;      /* Center the content vertically */
@@ -235,7 +201,7 @@ select:focus {
 }
 
 .table-container {
-    background-image: url("/static/assets/grid-12x16.svg");
+    background-image: var(--background-pattern);
     text-align: center;
 }
 
@@ -248,110 +214,83 @@ select:focus {
 
 .clients-table th, .clients-table td {
     padding: 12px 20px;
-    border: 1px solid #ddd;
+    border: var(--table-border);
     text-align: left;
 }
 
 .clients-table th {
-    background-color: var(--color-accent-c);
-    color: var(--color-highlight);
-    font-family: 'spacegrotesk', sans-serif;
+    background-color: var(--table-head-background);
+    color: var(--table-head-text);
 }
 
 .clients-table td {
-    background-color: var(--color-accent-e);
-    color: var(--color-highlight);
+    background-color: var(--table-row-background);
+    color: var(--table-row-text);
 }
 
 .clients-table tr:nth-child(even) td {
-    background-color: var(--color-accent-d);
+    background-color: var(--table-row-alt-background);
 }
 
-.clients-table tr:hover {
-    background-color: var(--color-accent-b);
-    color: var(--color-highlight);
+button {
+    background: var(--button-background);
+    color: var(--button-text);
+    border: none;
+    border-radius: var(--radius);
+    padding: 10px 15px;
+    font-size: var(--font-size-button);
+    font-family: var(--font-button);
+    cursor: pointer;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    box-shadow: var(--button-shadow);
+    transition: all 0.3s ease;
+    margin: 0 5px;
+    outline: none;
 }
 
-
-.show-button, .copy-button {
-    background: linear-gradient(145deg, var(--color-accent-b), var(--color-accent-a)); /* Gradient background */
-    color: var(--color-highlight); /* Text color */
-    border: none; /* Remove border */
-    border-radius: 5px; /* Rounded corners */
-    padding: 10px 15px; /* Padding for a comfortable click area */
-    font-size: 0.9rem; /* Adjust font size */
-    font-family: 'spacegrotesk', sans-serif; /* Use your font */
-    cursor: pointer; /* Pointer cursor for interactive elements */
-    text-transform: uppercase; /* Uppercase text */
-    letter-spacing: 1px; /* Spaced letters for a modern look */
-    box-shadow: 0 4px 6px rgba(0, 0, 0, 0.2); /* Add depth with a shadow */
-    transition: all 0.3s ease; /* Smooth hover transition */
-    margin: 0 5px; /* Add some spacing between buttons */
-    outline: none; /* Remove default focus outline */
-}
-
-.show-button:hover, .copy-button:hover {
-    background: linear-gradient(145deg, var(--color-accent-a), var(--color-accent-b)); /* Reverse gradient on hover */
-    box-shadow: 0 6px 12px rgba(0, 0, 0, 0.3); /* Darker shadow on hover */
+button:hover {
+    background: var(--button-hover-background);
+    box-shadow: var(--button-hover-shadow);
     transform: translateY(-2px); /* Slight lift on hover */
 }
 
-.show-button:active, .copy-button:active {
-    background: linear-gradient(145deg, var(--color-accent-b), var(--color-accent-a)); /* Keep the gradient on click */
+button:active {
+    background: var(--button-background);
     transform: translateY(1px); /* Press effect */
-    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2); /* Smaller shadow on click */
+    box-shadow: var(--button-shadow);
 }
 
-.show-button:focus, .copy-button:focus {
-    outline: none; /* Prevent outline on focus */
-    box-shadow: 0 0 10px rgba(186, 170, 255, 0.5); /* Subtle glow effect for focus */
+button:focus-visible {
+    box-shadow: var(--focus-shadow);
 }
-
 
 .kick-button {
-    background: linear-gradient(145deg, #ff5053, #d93d3f); /* Gradient background */
-    color: white;
-    border: none;
-    border-radius: 5px; /* Rounded corners */
+    background: var(--button-danger-background);
+    color: var(--button-danger-text);
+    margin: 0;
     padding: 10px 20px;
-    font-size: 1rem;
-    font-family: 'spacegrotesk', sans-serif;
-    cursor: pointer;
-    text-transform: uppercase; /* Uppercase text */
-    letter-spacing: 1px;
-    box-shadow: 0 4px 6px rgba(0, 0, 0, 0.2); /* Soft shadow for depth */
-    transition: all 0.3s ease; /* Smooth transition for effects */
-    outline: none; /* Remove the outline */
 }
 
 .kick-button:hover {
-    background: linear-gradient(145deg, #d93d3f, #ff5053); /* Reversed gradient on hover */
-    box-shadow: 0 6px 12px rgba(0, 0, 0, 0.3); /* Darker shadow on hover */
-    transform: translateY(-2px); /* Slightly lift the button */
+    background: var(--button-danger-hover-background);
 }
 
 .kick-button:active {
-    background: linear-gradient(145deg, #ff5053, #d93d3f); /* Keep the gradient on click */
-    transform: translateY(1px); /* Button press effect */
-    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2); /* Smaller shadow on click */
+    background: var(--button-danger-background);
 }
-
-.kick-button:focus {
-    outline: none; /* Prevent outline on focus */
-    box-shadow: 0 0 10px rgba(255, 80, 83, 0.5); /* Glow effect when focused */
-}
-
 
 .footer-spacer {
     flex-grow: 1; /* This spacer will take up all available space */
-    background-image: url("/static/assets/grid-12x16.svg");
+    background-image: var(--background-pattern);
 }
 
 footer {
     width: 100%;
     padding: 10px 0;
     text-align: center;
-    background-color: var(--color-accent-c); /* Optional background color */
+    background-color: var(--panel-background);
+    border-top: var(--panel-border);
 }
 
 .footer-image {
@@ -359,6 +298,8 @@ footer {
     width: 15%; /* Adjust size as needed */
     margin: 0 auto;
     max-width: 200px; /* Optional max width for small screens */
+    max-height: 105px; /* Keeps tall logos as high as the wide ones */
+    object-fit: contain;
 }
 
 @media (max-width: 600px) {

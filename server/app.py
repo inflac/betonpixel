@@ -12,9 +12,11 @@ from dotenv import load_dotenv
 from datetime import datetime
 
 
-from models import db, Config, Clients, Users
+from models import db, add_missing_columns, Config, Clients, Users
 from filehandler import sanitize_file, safe_file
-from utils import sanitize_string, generate_random, is_valid_ip
+from utils import sanitize_string, generate_random, is_valid_ip, positive_int
+from patterns import PATTERNS, valid_pattern
+from protocols import PROTOCOLS, valid_protocol
 
 load_dotenv()
 
@@ -32,6 +34,7 @@ db.init_app(app)
 # Create the database tables
 with app.app_context():
     db.create_all()
+    add_missing_columns()
     # Initilize the Config object
     config = Config.get_instance()
 
@@ -48,7 +51,11 @@ app.config['SESSION_COOKIE_SAMESITE'] = 'lax'
 socketio = SocketIO(app, cors_allowed_origins=["http://127.0.0.1:5000"])
 
 
-THEMES = {"default": "38C3", "40c3": "40C3"}  # Wert = Anzeigename
+# Every folder static/themes/<id>/ with a theme.css is a theme, the display name is the id in upper case
+THEMES_FOLDER = os.path.join(app.static_folder, "themes")
+THEMES = {theme: theme.upper() for theme in sorted(os.listdir(THEMES_FOLDER))
+          if os.path.isfile(os.path.join(THEMES_FOLDER, theme, "theme.css"))}
+DEFAULT_THEME = "38c3"
 
 
 oauth = OAuth(app)
@@ -138,10 +145,14 @@ def dashboard():
         logger.error("handle this case where uploadsfolder contains multiple images")
         error_page("An error occurred on the server side.")
     elif len(uploads_content) == 1:
-        return render_template('dashboard.html', image=uploads_content[0], config=Config.get_instance())
+        config = Config.get_instance()
+        return render_template('dashboard.html', image=uploads_content[0], config=config,
+                               patterns=PATTERNS, pattern=valid_pattern(config.draw_mode),
+                               protocols=PROTOCOLS, protocol=valid_protocol(config.protocol))
     return render_template('index.html', config=Config.get_instance())
 
 @app.route('/clients', methods=['GET', 'POST'])
+@login_required
 def clients():
     if request.method == "GET":
         return render_template("clients.html", clients=Clients.get_all_clients())
@@ -219,17 +230,23 @@ def update_config():
         if not data: return redirect(url_for("dashboard"))
         
         # Sanitize form input (event the reflection is already sanitized by default)
-        server = sanitize_string(data.get('server', ''))
-        port = sanitize_string(data.get('port', ''))
-        offset_x = sanitize_string(data.get('offsetX', 0))
-        offset_y = sanitize_string(data.get('offsetY', 0))
-        pattern = sanitize_string(data.get('pattern', ''))
+        server = sanitize_string(data.get('server', ''), allow_colon=True) # IPv6 addresses contain colons
+        port = sanitize_string(str(data.get('port') or 0))
+        offset_x = sanitize_string(str(data.get('offsetX') or 0))
+        offset_y = sanitize_string(str(data.get('offsetY') or 0))
+        pattern = valid_pattern(data.get('pattern'))
+        protocol = valid_protocol(data.get('protocol'))
+        client_limit = positive_int(data.get('clientLimit'))
+        canvas_width = positive_int(data.get('canvasWidth'))
+        canvas_height = positive_int(data.get('canvasHeight'))
 
         Config.set_server(server)
         Config.set_port(port)
         Config.set_offset_x(offset_x)
         Config.set_offset_y(offset_y)
         Config.set_draw_mode(pattern)
+        Config.set_protocol(protocol)
+        Config.set_limits(client_limit, canvas_width, canvas_height)
         Config.set_last_update(datetime.now())
 
         # Emit the updated config to all connected clients
@@ -238,7 +255,11 @@ def update_config():
             'port': data.get('port', ''),
             'offset_x': data.get('offsetX', 0),
             'offset_y': data.get('offsetY', 0),
-            'pattern': data.get('pattern', '')
+            'pattern': pattern,
+            'protocol': protocol,
+            'client_limit': client_limit,
+            'canvas_width': canvas_width,
+            'canvas_height': canvas_height
         })
         return redirect(url_for("dashboard"))
 
@@ -256,7 +277,18 @@ def get_config():
     ip = request.headers.get('X-Forwarded-For', request.remote_addr)
     client = Clients.get_client_by_ip(ip)
     if client and ip == client.ip and client.secret == secret:
-        return jsonify(Config.to_dict())
+        config = Config.to_dict()
+        config["draw_mode"] = valid_pattern(config["draw_mode"])
+        config["draw_key"] = PATTERNS[config["draw_mode"]]["key"]
+        config["protocol"] = valid_protocol(config["protocol"])
+        protocol = PROTOCOLS[config["protocol"]]
+        config["transport"] = protocol["transport"]
+        config["template"] = protocol["template"]
+        # Values from the dashboard take precedence over those of the protocol
+        config["rate"] = config.pop("client_limit") or protocol["rate"]
+        config["width"] = config.pop("canvas_width") or protocol["width"]
+        config["height"] = config.pop("canvas_height") or protocol["height"]
+        return jsonify(config)
     return redirect(url_for("index"))
 
 @app.route("/get_image", methods=["GET"])
@@ -272,16 +304,17 @@ def get_image():
             return send_file(os.path.join("static", "uploads", uploads_content[0]), mimetype='image/png')
     return redirect(url_for("index"))
 
+def current_theme() -> str:
+    theme = request.cookies.get("theme")
+    return theme if theme in THEMES else DEFAULT_THEME
+
 @app.context_processor
 def inject_theme():
-    theme = request.cookies.get("theme", "default")
-    if theme not in THEMES:
-        theme = "default"
-    return {"theme": theme, "themes": THEMES}
+    return {"theme": current_theme(), "themes": THEMES}
 
 @app.route("/set_theme", methods=["POST"])
 def set_theme():
-    theme = request.form.get("theme", "default").lower()
+    theme = request.form.get("theme")
     if theme not in THEMES:
         return error_page("Invalid theme selected.")
 
@@ -296,7 +329,7 @@ def set_theme():
 
 @app.route('/favicon.ico', methods=['GET'])
 def favicon():
-    return send_from_directory("static", 'favicon.ico', mimetype='image/vnd.microsoft.icon')
+    return send_from_directory(os.path.join(THEMES_FOLDER, current_theme()), 'favicon.ico', mimetype='image/vnd.microsoft.icon')
 
 def error_page(error_message: str):
     error_message = sanitize_string(error_message, extend_allowd_chars=True)
@@ -313,4 +346,4 @@ def handle_disconnect():
         logger.debug(f"Client disconnected | IP: {request.remote_addr}")
 
 if __name__ == '__main__':
-    socketio.run(app, debug=True, host="0.0.0.0", port=5000)
+    socketio.run(app, debug=True, host="127.0.0.1", port=5000)

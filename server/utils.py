@@ -1,5 +1,10 @@
+import json
+import logging
+import os
 import re
 import secrets
+
+logger = logging.getLogger()
 
 def generate_random(length=64) -> str:
     """
@@ -12,7 +17,7 @@ def generate_random(length=64) -> str:
 
     return secrets.token_urlsafe(length)
 
-def sanitize_string(content:str, extend_allowd_chars=False):
+def sanitize_string(content:str, extend_allowd_chars=False, allow_colon=False):
     """
     Remove all characters that are not whitelisted.
 
@@ -24,9 +29,19 @@ def sanitize_string(content:str, extend_allowd_chars=False):
     """
     pattern = r'a-zA-Z0-9_\-.' # RE pattern with whitelisted chars
     if extend_allowd_chars: pattern = r"a-zA-Z0-9_\-.\s"
+    if allow_colon: pattern += ":"
     # Replace chars that aren't whitelisted
     sanitized_content = re.sub(f'[^{pattern}]', "", content)
     return sanitized_content
+
+
+def positive_int(content):
+    """Return the content as whole number from 1 to 4294967295 (what the clients can read), None if it isn't one."""
+    try:
+        number = int(content)
+    except (TypeError, ValueError):
+        return None
+    return number if 1 <= number <= 0xFFFFFFFF else None
 
 
 def is_valid_ip(ip_string: str) -> bool:
@@ -46,3 +61,32 @@ def is_valid_ip(ip_string: str) -> bool:
     ip_regex = f'(?:{ipv4_regex})|(?:{ipv6_regex})'
 
     return bool(re.fullmatch(ip_regex, ip_string))
+
+
+def load_definitions(folder: str, fields: tuple, optional_numbers: tuple = ()) -> dict:
+    """
+    Load a folder of JSON files, every file <id>.json is one definition.
+
+    :param folder: Folder name next to this file.
+    :param fields: Fields every definition must have, "name" is always required.
+    :param optional_numbers: Positive whole numbers a definition can have, None if missing.
+    :return: {id: {field: value}} sorted by name. Broken files are logged and skipped.
+    """
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), folder)
+    definitions = {}
+    for file in os.listdir(path):
+        definition_id, extension = os.path.splitext(file)
+        if extension != ".json":
+            continue
+        try:
+            with open(os.path.join(path, file), encoding="utf-8") as f:
+                data = json.load(f)
+            definition = {field: str(data[field]) for field in ("name", *fields)}
+            for field in optional_numbers:
+                definition[field] = int(data[field]) if data.get(field) is not None else None
+                if definition[field] is not None and definition[field] < 1:
+                    raise ValueError(f"{field} must be positive")
+            definitions[definition_id] = definition
+        except (OSError, ValueError, KeyError, TypeError) as e:
+            logger.error(f"Skipping {folder}/{file}: {e!r}")
+    return dict(sorted(definitions.items(), key=lambda item: item[1]["name"].lower()))

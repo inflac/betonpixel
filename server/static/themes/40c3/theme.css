@@ -1,0 +1,120 @@
+/* 40C3 - Model Citizens (styleguide V1.4, palette names = numbers in the guide)
+   Every theme defines the same variables below the palette. See README.md. */
+
+@font-face {
+    font-family: 'jersey-10';
+    src: url('../../css/fonts/Jersey_10/Jersey10-Regular.ttf') format('truetype');
+    font-weight: 100 900; /* Only one weight exists: prevents blurry fake bold */
+}
+
+@font-face {
+    font-family: 'hack';
+    src: url('../../css/fonts/Hack/Hack-Regular.ttf') format('truetype');
+    font-weight: 400;
+    font-style: normal;
+}
+
+@font-face {
+    font-family: 'hack';
+    src: url('../../css/fonts/Hack/Hack-Italic.ttf') format('truetype');
+    font-weight: 400;
+    font-style: italic;
+}
+
+@font-face {
+    font-family: 'hack';
+    src: url('../../css/fonts/Hack/Hack-Bold.ttf') format('truetype');
+    font-weight: 700;
+    font-style: normal;
+}
+
+@font-face {
+    font-family: 'hack';
+    src: url('../../css/fonts/Hack/Hack-BoldItalic.ttf') format('truetype');
+    font-weight: 700;
+    font-style: italic;
+}
+
+:root {
+    /* Palette (free to choose, only used inside this file) */
+    --palette-0: #75B54B;
+    --palette-1: #13AEA3;
+    --palette-2: #999FCD;
+    --palette-3: #B78FBF;
+    --palette-4: #EB5D9D;
+    --palette-5: #EB6F83;
+    --palette-6: #F28931;
+    --palette-7: #FAB93E;
+    --palette-8: #7EAE83;
+    --palette-9: #3B5831;
+    --palette-10: #B69D93;
+    --palette-11: #584744;
+    --palette-a: #DFEED5;
+    --palette-b: #031202;
+
+    /* Typography */
+    --font-heading: 'jersey-10', sans-serif;
+    --font-body: 'hack', monospace;
+    --font-panel: 'hack', monospace;
+    --font-menu: 'jersey-10', monospace;
+    --font-button: 'jersey-10', sans-serif;
+    --font-size-h1: 3.25rem;
+    --font-size-h2: 2.25rem;
+    --font-size-menu: 1.4rem;
+    --font-size-button: 1.25rem;
+    --h1-transform: uppercase;
+
+    /* Page */
+    --color-scheme: dark;
+    --color-background: var(--palette-b);
+    --color-text: var(--palette-a);
+    --color-h1: var(--palette-0);
+    --color-h2: var(--palette-a);
+    --color-brand: var(--palette-0);
+    --color-label: var(--palette-0);
+    --background-pattern: url("/static/themes/40c3/pattern.svg");
+
+    /* Panels (head area and footer) */
+    --panel-background: var(--palette-b);
+    --panel-border: 2px solid var(--palette-0);
+
+    /* Menu */
+    --menu-gap: 10px;
+    --menu-border: 2px solid var(--palette-0);
+    --menu-background: var(--palette-b);
+    --menu-text: var(--palette-0);
+    --menu-hover-background: var(--palette-8);
+    --menu-hover-text: var(--palette-b);
+    --menu-selected-background: var(--palette-0);
+    --menu-selected-text: var(--palette-b);
+    --menu-logout-background: var(--palette-9);
+    --menu-logout-text: var(--palette-a);
+
+    /* Inputs */
+    --input-background: #000;
+    --input-text: var(--palette-a);
+    --input-border: 2px solid var(--palette-0);
+    --input-focus-color: var(--palette-a);
+
+    /* Tables */
+    --table-border: 2px solid var(--palette-0);
+    --table-head-background: var(--palette-0);
+    --table-head-text: var(--palette-b);
+    --table-row-background: var(--palette-b);
+    --table-row-alt-background: color-mix(in srgb, var(--palette-9) 40%, var(--palette-b));
+    --table-row-text: var(--palette-a);
+
+    /* Buttons */
+    --button-background: var(--palette-0);
+    --button-hover-background: var(--palette-8);
+    --button-text: var(--palette-b);
+    --button-danger-background: var(--palette-5);
+    --button-danger-hover-background: var(--palette-6);
+    --button-danger-text: var(--palette-b);
+
+    /* Shape */
+    --radius: 0;
+    --button-shadow: none;
+    --button-hover-shadow: none;
+    --focus-shadow: 0 0 0 2px var(--palette-a);
+}

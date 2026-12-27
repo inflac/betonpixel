@@ -1,0 +1,4 @@
+{
+    "name": "Checkerboard",
+    "key": "(x + y) % 2"
+}

@@ -34,13 +34,31 @@
                 <input type="number" id="offset-y" name="offset-y" placeholder="Offset Y" value="{{ config.offset_y if config.offset_y}}">
             </div>
 
-            <!-- Type -->
+            <!-- Canvas size | Limit per client, empty = value of the protocol (shown as placeholder) -->
             <div class="input-group">
+                <label for="canvas-width">Canvas Width</label>
+                <input type="number" min="1" id="canvas-width" name="canvas-width" value="{{ config.canvas_width or '' }}">
+                <label for="canvas-height">Canvas Height</label>
+                <input type="number" min="1" id="canvas-height" name="canvas-height" value="{{ config.canvas_height or '' }}">
+            </div>
+            <div class="input-group">
+                <label for="client-limit">Limit per Client (px/s)</label>
+                <input type="number" min="1" id="client-limit" name="client-limit" value="{{ config.client_limit or '' }}">
+            </div>
+
+            <!-- Protocol | Pattern -->
+            <div class="input-group">
+                <label for="protocol">Protocol</label>
+                <select name="protocol" id="protocol">
+                    {% for id, p in protocols.items() %}
+                    <option value="{{ id }}" data-rate="{{ p.rate or '' }}" data-width="{{ p.width or '' }}" data-height="{{ p.height or '' }}" {% if id == protocol %}selected{% endif %}>{{ p.name }}</option>
+                    {% endfor %}
+                </select>
+                <label for="pattern">Pattern</label>
                 <select name="pattern" id="pattern">
-                    <option value="a" {% if config.pattern == 'a' %}selected{% endif %}>a</option>
-                    <option value="b" {% if config.pattern == 'b' %}selected{% endif %}>b</option>
-                    <option value="c" {% if config.pattern == 'c' %}selected{% endif %}>c</option>
-                    <option value="d" {% if config.pattern == 'd' %}selected{% endif %}>d</option>
+                    {% for id, p in patterns.items() %}
+                    <option value="{{ id }}" {% if id == pattern %}selected{% endif %}>{{ p.name }}</option>
+                    {% endfor %}
                 </select>
             </div>
         </div>
@@ -114,6 +132,11 @@
                 document.getElementById('offset-x').value = data.offset_x || '';
                 document.getElementById('offset-y').value = data.offset_y || '';
                 document.getElementById('pattern').value = data.pattern || '';
+                document.getElementById('protocol').value = data.protocol || '';
+                document.getElementById('client-limit').value = data.client_limit || '';
+                document.getElementById('canvas-width').value = data.canvas_width || '';
+                document.getElementById('canvas-height').value = data.canvas_height || '';
+                showProtocolDefaults();
             }
         });
 
@@ -138,7 +161,7 @@
 
         // Select all inputs and the select element
         const inputs = document.querySelectorAll('.input-group input');
-        const select = document.querySelector('#pattern');
+        const selects = document.querySelectorAll('.input-group select');
 
         // Object to store the updated values
         const config = {
@@ -147,7 +170,20 @@
             offsetX: document.querySelector('#offset-x').value || 0,
             offsetY: document.querySelector('#offset-y').value || 0,
             pattern: document.querySelector('#pattern').value || '',
+            protocol: document.querySelector('#protocol').value || '',
+            clientLimit: document.querySelector('#client-limit').value || '',
+            canvasWidth: document.querySelector('#canvas-width').value || '',
+            canvasHeight: document.querySelector('#canvas-height').value || '',
         };
+
+        // Show the values that apply if the fields are left empty
+        function showProtocolDefaults() {
+            const defaults = document.querySelector('#protocol').selectedOptions[0]?.dataset || {};
+            document.querySelector('#client-limit').placeholder = defaults.rate || 'unlimited';
+            document.querySelector('#canvas-width').placeholder = defaults.width || 'any';
+            document.querySelector('#canvas-height').placeholder = defaults.height || 'any';
+        }
+        showProtocolDefaults();
 
         let updateTimeout; // Timeout to delay POST requests
 
@@ -190,6 +226,15 @@
                 case 'offset-y':
                     config.offsetY = value;
                     break;
+                case 'client-limit':
+                    config.clientLimit = value;
+                    break;
+                case 'canvas-width':
+                    config.canvasWidth = value;
+                    break;
+                case 'canvas-height':
+                    config.canvasHeight = value;
+                    break;
                 default:
                     break;
             }
@@ -205,7 +250,8 @@
 
         // Function to handle select updates
         function updateSelect(event) {
-            config.pattern = event.target.value;
+            config[event.target.id] = event.target.value; // pattern or protocol
+            showProtocolDefaults();
             console.log('Updated Config:', config); // Logs updated configuration
 
             // Clear existing timeout and set a new one
@@ -220,8 +266,10 @@
             input.addEventListener('input', updateConfig);
         });
 
-        // Attach event listener to the select element
-        select.addEventListener('change', updateSelect);
+        // Attach event listeners to the select elements
+        selects.forEach(select => {
+            select.addEventListener('change', updateSelect);
+        });
     });
 </script>
 {% endblock %}

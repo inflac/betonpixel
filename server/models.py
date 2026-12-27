@@ -1,7 +1,9 @@
 import logging
 
 from flask_sqlalchemy import SQLAlchemy
+from sqlalchemy import inspect, text
 from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.schema import CreateColumn
 from datetime import datetime
 
 logger = logging.getLogger()
@@ -19,6 +21,16 @@ def commit_db_changes():
     return True
 
 
+def add_missing_columns():
+    """create_all() does not change existing tables, so add columns that are newer than the database."""
+    existing = [column["name"] for column in inspect(db.engine).get_columns("config")]
+    for column in Config.__table__.columns:
+        if column.name not in existing:
+            definition = CreateColumn(column).compile(db.engine)
+            db.session.execute(text(f"ALTER TABLE config ADD COLUMN {definition}"))
+    db.session.commit()
+
+
 class Config(db.Model):
     __tablename__ = 'config'
     id = db.Column(db.Integer, primary_key=True)
@@ -27,6 +39,11 @@ class Config(db.Model):
     offset_x = db.Column(db.Integer, nullable=False)
     offset_y = db.Column(db.Integer, nullable=False)
     draw_mode = db.Column(db.String(100), nullable=False)
+    protocol = db.Column(db.String(100), nullable=False, default='tcp', server_default='tcp')
+    # Empty means: use the value of the protocol
+    client_limit = db.Column(db.Integer, nullable=True)   # Pixels per second and client
+    canvas_width = db.Column(db.Integer, nullable=True)
+    canvas_height = db.Column(db.Integer, nullable=True)
     image_path = db.Column(db.String(150), nullable=False)
     last_update = db.Column(db.DateTime, nullable=True, default=datetime.now())
 
@@ -40,7 +57,7 @@ class Config(db.Model):
                 port=0,
                 offset_x=0,
                 offset_y=0,
-                draw_mode='a',
+                draw_mode='rows',
                 image_path='',
             )
             db.session.add(instance)
@@ -83,6 +100,22 @@ class Config(db.Model):
         return commit_db_changes()
 
     @classmethod
+    def set_protocol(cls, protocol):
+        """Update the protocol field."""
+        config = cls.get_instance()
+        config.protocol = protocol
+        return commit_db_changes()
+
+    @classmethod
+    def set_limits(cls, client_limit, canvas_width, canvas_height):
+        """Update the limit per client and the canvas size, None means the value of the protocol."""
+        config = cls.get_instance()
+        config.client_limit = client_limit
+        config.canvas_width = canvas_width
+        config.canvas_height = canvas_height
+        return commit_db_changes()
+
+    @classmethod
     def set_image_path(cls, image_path):
         """Update the url to the image."""
         config = cls.get_instance()
@@ -106,6 +139,10 @@ class Config(db.Model):
             "offset_x": config.offset_x,
             "offset_y": config.offset_y,
             "draw_mode": config.draw_mode,
+            "protocol": config.protocol,
+            "client_limit": config.client_limit,
+            "canvas_width": config.canvas_width,
+            "canvas_height": config.canvas_height,
             "image_path": config.image_path,
             "last_update": config.last_update,
         }
