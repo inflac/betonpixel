@@ -200,6 +200,36 @@ input:focus, select:focus {
     text-align: center;
 }
 
+.problem {
+    margin: 0 0 15px 0;
+    color: var(--color-text);
+    font-weight: bold;
+}
+
+.problem:empty {
+    display: none;
+}
+
+.problem::before {
+    content: "\26A0  "; /* Warning sign */
+}
+
+.advanced summary {
+    display: inline-block;
+    margin-bottom: 15px;
+    font-size: 0.9rem;
+    color: var(--color-label);
+    cursor: pointer;
+}
+
+.advanced summary::before {
+    content: "\25B8  "; /* Arrow right */
+}
+
+.advanced[open] summary::before {
+    content: "\25BE  "; /* Arrow down */
+}
+
 .table-container {
     background-image: var(--background-pattern);
     text-align: center;

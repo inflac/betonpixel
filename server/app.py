@@ -12,11 +12,12 @@ from dotenv import load_dotenv
 from datetime import datetime
 
 
-from models import db, add_missing_columns, Config, Clients, Users
+from models import db, add_missing_columns, Config, Clients, ActiveClients, Users
 from filehandler import sanitize_file, safe_file
 from utils import sanitize_string, generate_random, is_valid_ip, positive_int
-from patterns import PATTERNS, valid_pattern
-from protocols import PROTOCOLS, valid_protocol
+from patterns import PATTERNS, SECTION_MODES, DEFAULT_SECTION_SIZE, valid_pattern, valid_section_mode
+from protocols import PROTOCOLS, valid_protocol, protocol_problem
+from images import MAX_SIDE, original_path, render, image_info
 
 load_dotenv()
 
@@ -148,7 +149,10 @@ def dashboard():
         config = Config.get_instance()
         return render_template('dashboard.html', image=uploads_content[0], config=config,
                                patterns=PATTERNS, pattern=valid_pattern(config.draw_mode),
-                               protocols=PROTOCOLS, protocol=valid_protocol(config.protocol))
+                               section_modes=SECTION_MODES, default_section_size=DEFAULT_SECTION_SIZE,
+                               protocols=PROTOCOLS, protocol=valid_protocol(config.protocol),
+                               image_info=current_image_info(), max_side=MAX_SIDE,
+                               problem=protocol_problem(config.protocol, config.server))
     return render_template('index.html', config=Config.get_instance())
 
 @app.route('/clients', methods=['GET', 'POST'])
@@ -193,6 +197,20 @@ def kick_user():
     return redirect(url_for("users"))
     
 
+def current_image_info() -> dict:
+    return {'url': '/' + Config.get_instance().image_path,
+            **image_info(app.instance_path, app.config['UPLOAD_FOLDER'])}
+
+def update_image(width, height) -> bool:
+    """Scale the uploaded image and tell everyone about it. Returns False if that is not possible."""
+    path = render(app.instance_path, app.config['UPLOAD_FOLDER'], width, height)
+    if path is None:
+        return False
+    Config.set_image_path(path)
+    Config.set_last_update(datetime.now())
+    socketio.emit('image_update', {'image_url': path, **current_image_info()})
+    return True
+
 @app.route("/upload", methods=['POST'])
 @login_required
 def upload():
@@ -201,20 +219,11 @@ def upload():
     
     file = sanitize_file(request.files.get('file'), app.config['MAX_CONTENT_LENGTH'])
     if file != False:
-        # Remove old image
-        uploads_content = os.listdir(app.config['UPLOAD_FOLDER'])
-        if len(uploads_content) == 1:
-            os.remove(os.path.join(app.config['UPLOAD_FOLDER'], uploads_content[0]))
-        # Prepare file path for new image
         _, file_extension = os.path.splitext(file.filename)
-        file_path = os.path.join(app.config['UPLOAD_FOLDER'], "pixelimg" + file_extension)
-        # Save new image
-        if safe_file(file, file_path):
-            Config.set_image_path(file_path)
-            Config.set_last_update(datetime.now())
-
-            # Notify all connected clients about the new image
-            socketio.emit('image_update', {'image_url': file_path})
+        if safe_file(file, original_path(app.instance_path, file_extension.lower())):
+            config = Config.get_instance()
+            if not update_image(config.image_width, config.image_height):
+                return error_page("An error occured while scaling the image")
 
             return redirect(url_for('dashboard'))
         else:
@@ -236,9 +245,15 @@ def update_config():
         offset_y = sanitize_string(str(data.get('offsetY') or 0))
         pattern = valid_pattern(data.get('pattern'))
         protocol = valid_protocol(data.get('protocol'))
-        client_limit = positive_int(data.get('clientLimit'))
-        canvas_width = positive_int(data.get('canvasWidth'))
-        canvas_height = positive_int(data.get('canvasHeight'))
+        optional = {
+            'client_limit': positive_int(data.get('clientLimit')),
+            'canvas_width': positive_int(data.get('canvasWidth')),
+            'canvas_height': positive_int(data.get('canvasHeight')),
+            'section_mode': valid_section_mode(data.get('sectionMode')),
+            'section_size': positive_int(data.get('sectionSize')),
+        }
+        image_size = [min(size, MAX_SIDE) if size else None
+                      for size in (positive_int(data.get('imageWidth')), positive_int(data.get('imageHeight')))]
 
         Config.set_server(server)
         Config.set_port(port)
@@ -246,8 +261,12 @@ def update_config():
         Config.set_offset_y(offset_y)
         Config.set_draw_mode(pattern)
         Config.set_protocol(protocol)
-        Config.set_limits(client_limit, canvas_width, canvas_height)
+        Config.set_optional(**optional)
         Config.set_last_update(datetime.now())
+
+        config = Config.get_instance()
+        if image_size != [config.image_width, config.image_height] and update_image(*image_size):
+            Config.set_optional(image_width=image_size[0], image_height=image_size[1])
 
         # Emit the updated config to all connected clients
         socketio.emit('config_update', {
@@ -257,11 +276,12 @@ def update_config():
             'offset_y': data.get('offsetY', 0),
             'pattern': pattern,
             'protocol': protocol,
-            'client_limit': client_limit,
-            'canvas_width': canvas_width,
-            'canvas_height': canvas_height
+            **optional,
+            'image_width': config.image_width,
+            'image_height': config.image_height,
+            'problem': protocol_problem(protocol, server)
         })
-        return redirect(url_for("dashboard"))
+        return jsonify({**current_image_info(), 'problem': protocol_problem(protocol, server)})
 
     except Exception as e:
         logger.error(e)
@@ -288,6 +308,15 @@ def get_config():
         config["rate"] = config.pop("client_limit") or protocol["rate"]
         config["width"] = config.pop("canvas_width") or protocol["width"]
         config["height"] = config.pop("canvas_height") or protocol["height"]
+
+        # Same for the sections and the pattern
+        pattern = PATTERNS[config["draw_mode"]]
+        mode = config.pop("section_mode") or pattern["section_mode"] or "off"
+        size = config["section_size"] or pattern["section_size"] or DEFAULT_SECTION_SIZE
+        config["section_size"] = size if mode != "off" else None
+        instance = sanitize_string(request.headers.get("X-Client-Instance", ""))[:64]
+        part, parts = ActiveClients.check_in(ip, instance)
+        config["part"], config["parts"] = (part, parts) if mode == "split" else (0, 1)
         return jsonify(config)
     return redirect(url_for("index"))
 

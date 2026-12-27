@@ -1,0 +1,6 @@
+{
+    "name": "Tiles (section by section)",
+    "key": "y*w + x",
+    "section_mode": "sequence",
+    "section_size": 64
+}

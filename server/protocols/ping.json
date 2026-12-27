@@ -1,5 +1,5 @@
 {
-    "name": "Ping (IPv6)",
+    "name": "Ping (server = IPv6 prefix)",
     "transport": "ping",
     "template": "{server}:{x}:{y}:{r}{g}:{b}00"
 }

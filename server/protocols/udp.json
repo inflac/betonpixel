@@ -1,5 +1,5 @@
 {
-    "name": "UDP",
+    "name": "UDP (not for breakwater)",
     "transport": "udp",
     "template": "PX {x} {y} {color}\n"
 }

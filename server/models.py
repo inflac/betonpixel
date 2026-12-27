@@ -4,7 +4,7 @@ from flask_sqlalchemy import SQLAlchemy
 from sqlalchemy import inspect, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.schema import CreateColumn
-from datetime import datetime
+from datetime import datetime, timedelta
 
 logger = logging.getLogger()
 
@@ -44,6 +44,12 @@ class Config(db.Model):
     client_limit = db.Column(db.Integer, nullable=True)   # Pixels per second and client
     canvas_width = db.Column(db.Integer, nullable=True)
     canvas_height = db.Column(db.Integer, nullable=True)
+    # Size the uploaded image is scaled to, empty means: keep the aspect ratio or the original size
+    image_width = db.Column(db.Integer, nullable=True)
+    image_height = db.Column(db.Integer, nullable=True)
+    # Empty means: use the value of the pattern
+    section_mode = db.Column(db.String(20), nullable=True)
+    section_size = db.Column(db.Integer, nullable=True)
     image_path = db.Column(db.String(150), nullable=False)
     last_update = db.Column(db.DateTime, nullable=True, default=datetime.now())
 
@@ -107,12 +113,11 @@ class Config(db.Model):
         return commit_db_changes()
 
     @classmethod
-    def set_limits(cls, client_limit, canvas_width, canvas_height):
-        """Update the limit per client and the canvas size, None means the value of the protocol."""
+    def set_optional(cls, **values):
+        """Update the optional fields, None means the default of the protocol or pattern."""
         config = cls.get_instance()
-        config.client_limit = client_limit
-        config.canvas_width = canvas_width
-        config.canvas_height = canvas_height
+        for field, value in values.items():
+            setattr(config, field, value)
         return commit_db_changes()
 
     @classmethod
@@ -143,6 +148,8 @@ class Config(db.Model):
             "client_limit": config.client_limit,
             "canvas_width": config.canvas_width,
             "canvas_height": config.canvas_height,
+            "section_mode": config.section_mode,
+            "section_size": config.section_size,
             "image_path": config.image_path,
             "last_update": config.last_update,
         }
@@ -219,6 +226,37 @@ class Clients(db.Model):
     def __repr__(self):
         return f"<Client(id={self.id}, ip={self.ip}, register_date={self.register_date}, secret={self.secret})>"
 
+
+
+class ActiveClients(db.Model):
+    """Running client programs. Several of them can use the same registered client."""
+    __tablename__ = 'active_clients'
+    id = db.Column(db.Integer, primary_key=True)
+    ip = db.Column(db.String(100), nullable=False)
+    instance = db.Column(db.String(64), nullable=False)
+    last_seen = db.Column(db.DateTime, nullable=False)
+
+    # The clients ask for the config every 15 seconds
+    TIMEOUT = timedelta(seconds=60)
+
+    @classmethod
+    def check_in(cls, ip: str, instance: str) -> tuple:
+        """
+        Mark a client program as running and forget those that are gone.
+
+        :return: (position of this program, number of running programs)
+        """
+        now = datetime.now()
+        cls.query.filter(cls.last_seen < now - cls.TIMEOUT).delete()
+        client = cls.query.filter_by(ip=ip, instance=instance).first()
+        if client is None:
+            client = cls(ip=ip, instance=instance)
+            db.session.add(client)
+        client.last_seen = now
+        db.session.commit()
+
+        ids = [row.id for row in cls.query.order_by(cls.id)]
+        return ids.index(client.id), len(ids)
 
 
 class Uploads(db.Model):

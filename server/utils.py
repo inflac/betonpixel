@@ -63,13 +63,14 @@ def is_valid_ip(ip_string: str) -> bool:
     return bool(re.fullmatch(ip_regex, ip_string))
 
 
-def load_definitions(folder: str, fields: tuple, optional_numbers: tuple = ()) -> dict:
+def load_definitions(folder: str, fields: tuple, optional: dict = {}) -> dict:
     """
     Load a folder of JSON files, every file <id>.json is one definition.
 
     :param folder: Folder name next to this file.
     :param fields: Fields every definition must have, "name" is always required.
-    :param optional_numbers: Positive whole numbers a definition can have, None if missing.
+    :param optional: {field: check} of fields a definition can have, None if missing.
+                     check(value) returns the value to use or None if it is invalid.
     :return: {id: {field: value}} sorted by name. Broken files are logged and skipped.
     """
     path = os.path.join(os.path.dirname(os.path.abspath(__file__)), folder)
@@ -82,10 +83,12 @@ def load_definitions(folder: str, fields: tuple, optional_numbers: tuple = ()) -
             with open(os.path.join(path, file), encoding="utf-8") as f:
                 data = json.load(f)
             definition = {field: str(data[field]) for field in ("name", *fields)}
-            for field in optional_numbers:
-                definition[field] = int(data[field]) if data.get(field) is not None else None
-                if definition[field] is not None and definition[field] < 1:
-                    raise ValueError(f"{field} must be positive")
+            for field, check in optional.items():
+                definition[field] = None
+                if data.get(field) is not None:
+                    definition[field] = check(data[field])
+                    if definition[field] is None:
+                        raise ValueError(f"invalid value for {field}: {data[field]!r}")
             definitions[definition_id] = definition
         except (OSError, ValueError, KeyError, TypeError) as e:
             logger.error(f"Skipping {folder}/{file}: {e!r}")
