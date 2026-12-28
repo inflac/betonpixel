@@ -5,6 +5,7 @@ from flask import Flask, render_template, request, redirect, url_for, session, s
 from flask_socketio import SocketIO, emit, disconnect
 from authlib.integrations.flask_client import OAuth
 from flask_wtf.csrf import CSRFProtect
+from flask_wtf.csrf import CSRFError
 from functools import wraps
 from urllib.parse import urlparse
 
@@ -43,6 +44,9 @@ with app.app_context():
 app.secret_key = os.environ.get('FLASK_SECRET_KEY')
 app.config['UPLOAD_FOLDER'] = os.environ.get('UPLOAD_FOLDER')
 app.config['MAX_CONTENT_LENGTH'] = 5 * 1024 * 1024  # 5MB limit
+
+# CSRF tokens stay valid as long as the session. The default of one hour breaks pages that stay open longer.
+app.config['WTF_CSRF_TIME_LIMIT'] = None
 
 # Cookie flags
 app.config['SESSION_COOKIE_SECURE'] = True
@@ -152,7 +156,7 @@ def dashboard():
                                section_modes=SECTION_MODES, default_section_size=DEFAULT_SECTION_SIZE,
                                protocols=PROTOCOLS, protocol=valid_protocol(config.protocol),
                                image_info=current_image_info(), max_side=MAX_SIDE,
-                               problem=protocol_problem(config.protocol, config.server))
+                               problem=protocol_problem(config.protocol, config.server, config.ipv6_only))
     return render_template('index.html', config=Config.get_instance())
 
 @app.route('/clients', methods=['GET', 'POST'])
@@ -251,6 +255,7 @@ def update_config():
             'canvas_height': positive_int(data.get('canvasHeight')),
             'section_mode': valid_section_mode(data.get('sectionMode')),
             'section_size': positive_int(data.get('sectionSize')),
+            'ipv6_only': data.get('ipv6Only') == '1',
         }
         image_size = [min(size, MAX_SIDE) if size else None
                       for size in (positive_int(data.get('imageWidth')), positive_int(data.get('imageHeight')))]
@@ -279,9 +284,9 @@ def update_config():
             **optional,
             'image_width': config.image_width,
             'image_height': config.image_height,
-            'problem': protocol_problem(protocol, server)
+            'problem': protocol_problem(protocol, server, optional['ipv6_only'])
         })
-        return jsonify({**current_image_info(), 'problem': protocol_problem(protocol, server)})
+        return jsonify({**current_image_info(), 'problem': protocol_problem(protocol, server, optional['ipv6_only'])})
 
     except Exception as e:
         logger.error(e)
@@ -304,6 +309,10 @@ def get_config():
         protocol = PROTOCOLS[config["protocol"]]
         config["transport"] = protocol["transport"]
         config["template"] = protocol["template"]
+        # Older clients would reject the whole config, including the limit
+        if "short" not in request.headers.get("X-Client-Features", "").split(","):
+            config["template"] = config["template"].replace("{short}", "{color}")
+        config["start"] = protocol["start"]
         # Values from the dashboard take precedence over those of the protocol
         config["rate"] = config.pop("client_limit") or protocol["rate"]
         config["width"] = config.pop("canvas_width") or protocol["width"]
@@ -365,6 +374,13 @@ def error_page(error_message: str):
     return render_template('index.html', message=error_message)
 
 
+@app.errorhandler(CSRFError)
+def handle_csrf_error(error):
+    # E.g. a page from before the last login or logout. The page shown here has a new token.
+    logger.warning(f"{request.path} rejected: {error.description}")
+    return error_page("This page was outdated. Please try again."), 400
+
+
 # WebSocket event for testing connection
 @socketio.on('connect')
 def handle_connect():
@@ -375,4 +391,6 @@ def handle_disconnect():
         logger.debug(f"Client disconnected | IP: {request.remote_addr}")
 
 if __name__ == '__main__':
-    socketio.run(app, debug=True, host="127.0.0.1", port=5000)
+    # The browser debugger would print a traceback every time a websocket is closed.
+    # Real errors still show up in the terminal.
+    socketio.run(app, debug=True, use_debugger=False, host="127.0.0.1", port=5000)

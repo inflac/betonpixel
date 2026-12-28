@@ -50,6 +50,8 @@ class Config(db.Model):
     # Empty means: use the value of the pattern
     section_mode = db.Column(db.String(20), nullable=True)
     section_size = db.Column(db.Integer, nullable=True)
+    # Clients never use IPv4 for the pixels, empty means off
+    ipv6_only = db.Column(db.Boolean, nullable=True)
     image_path = db.Column(db.String(150), nullable=False)
     last_update = db.Column(db.DateTime, nullable=True, default=datetime.now())
 
@@ -148,6 +150,7 @@ class Config(db.Model):
             "client_limit": config.client_limit,
             "canvas_width": config.canvas_width,
             "canvas_height": config.canvas_height,
+            "ipv6_only": bool(config.ipv6_only),
             "section_mode": config.section_mode,
             "section_size": config.section_size,
             "image_path": config.image_path,

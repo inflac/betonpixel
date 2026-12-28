@@ -1,4 +1,4 @@
-//! Status line: open connections and pixels per second.
+//! Status line: open connections, pixels and bytes per second.
 
 use std::io::{self, IsTerminal, Write};
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 static CONNECTED: AtomicUsize = AtomicUsize::new(0);
 static WORKERS: AtomicUsize = AtomicUsize::new(0);
 static PIXELS: AtomicU64 = AtomicU64::new(0);
+static BYTES: AtomicU64 = AtomicU64::new(0);
 
 /// Prints a line above the status line.
 pub fn log(text: &str) {
@@ -39,8 +40,9 @@ pub fn set_workers(workers: usize) {
     WORKERS.store(workers, Ordering::Relaxed);
 }
 
-pub fn add_pixels(pixels: u32) {
+pub fn add_sent(pixels: u32, bytes: usize) {
     PIXELS.fetch_add(pixels as u64, Ordering::Relaxed);
+    BYTES.fetch_add(bytes as u64, Ordering::Relaxed);
 }
 
 /// Counts a connection as open until it is dropped.
@@ -72,6 +74,14 @@ fn group_digits(number: u64) -> String {
     out
 }
 
+/// 6250000.0 -> "6.25 MB/s (50 Mbit/s)", from 1000 MB/s on in GB/s and Gbit/s
+fn format_bytes(per_second: f64) -> String {
+    let (value, unit) = if per_second < 1e9 { (per_second / 1e6, 'M') } else { (per_second / 1e9, 'G') };
+    let bits = value * 8.0;
+    let decimals = if bits < 10.0 || unit == 'G' { 1 } else { 0 };
+    format!("{value:.2} {unit}B/s ({bits:.decimals$} {unit}bit/s)")
+}
+
 /// Updates the status line every second. If the output is not a terminal, prints a line every 15 seconds.
 pub fn start() {
     thread::spawn(|| {
@@ -81,14 +91,17 @@ pub fn start() {
         loop {
             thread::sleep(interval);
             let pixels = PIXELS.swap(0, Ordering::Relaxed);
-            let rate = (pixels as f64 / last.elapsed().as_secs_f64()).round() as u64;
+            let bytes = BYTES.swap(0, Ordering::Relaxed);
+            let seconds = last.elapsed().as_secs_f64();
+            let rate = (pixels as f64 / seconds).round() as u64;
             last = Instant::now();
 
             let line = format!(
-                "Connections: {}/{} up | {} px/s",
+                "Connections: {}/{} up | {} px/s | {}",
                 CONNECTED.load(Ordering::Relaxed),
                 WORKERS.load(Ordering::Relaxed),
-                group_digits(rate)
+                group_digits(rate),
+                format_bytes(bytes as f64 / seconds)
             );
             if terminal {
                 let mut out = io::stdout().lock();
@@ -103,7 +116,14 @@ pub fn start() {
 
 #[cfg(test)]
 mod tests {
-    use super::group_digits;
+    use super::{format_bytes, group_digits};
+
+    #[test]
+    fn formats_bytes() {
+        assert_eq!(format_bytes(0.0), "0.00 MB/s (0.0 Mbit/s)");
+        assert_eq!(format_bytes(6_250_000.0), "6.25 MB/s (50 Mbit/s)");
+        assert_eq!(format_bytes(1_250_000_000.0), "1.25 GB/s (10.0 Gbit/s)");
+    }
 
     #[test]
     fn groups_digits() {

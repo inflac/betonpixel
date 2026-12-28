@@ -5,9 +5,10 @@ from utils import load_definitions, positive_int
 DEFAULT_PROTOCOL = "tcp"
 
 # "transport" is how the clients send (tcp, udp, http, ping), "template" is what they send per pixel.
+# "start" moves the origin, the pixels are then relative to its {x} and {y}.
 # "rate" is the maximum of pixels per second and client, "width" and "height" are the canvas size.
 PROTOCOLS = load_definitions("protocols", ("transport", "template"),
-                             {"rate": positive_int, "width": positive_int, "height": positive_int})
+                             {"start": str, "rate": positive_int, "width": positive_int, "height": positive_int})
 
 
 def valid_protocol(protocol_id) -> str:
@@ -15,10 +16,15 @@ def valid_protocol(protocol_id) -> str:
     return protocol_id if protocol_id in PROTOCOLS else DEFAULT_PROTOCOL
 
 
-def protocol_problem(protocol_id: str, server: str):
+def protocol_problem(protocol_id: str, server: str, ipv6_only: bool = False):
     """Return why the protocol can't work with the server, None if there is no known problem."""
     protocol = PROTOCOLS[valid_protocol(protocol_id)]
     if protocol["transport"] != "ping":
+        try:
+            if ipv6_only and ipaddress.ip_address(server or "").version == 4:
+                return "'IPv6 only' is on, but the server is an IPv4 address."
+        except ValueError:
+            pass  # A name, the clients look up its addresses
         return None
 
     address = protocol["template"].replace("{server}", server or "")

@@ -22,6 +22,10 @@ use transport::Transport;
 
 const CONFIG_INTERVAL: Duration = Duration::from_secs(15);
 const RECONNECT_DELAY: Duration = Duration::from_secs(2);
+/// With a limit, the messages are small enough to send at least this many per second
+const MESSAGES_PER_SECOND: u32 = 50;
+/// Tells the server what this client can do, so it sends older clients a config they understand
+const FEATURES: &str = "short";
 
 //
 // ================= CLI =================
@@ -55,11 +59,16 @@ struct Config {
     offset_y: i32,
     port: u16,
     server: String,
+    // Never use IPv4 for the pixels. Missing on old servers.
+    #[serde(default)]
+    ipv6_only: bool,
     // How and what to send per pixel, see transport/ and message.rs. Old servers only know TCP.
     #[serde(default = "default_transport")]
     transport: String,
     #[serde(default = "default_template")]
     template: String,
+    // Moves the origin, the pixels are then relative to its {x} and {y}. See message.rs.
+    start: Option<String>,
     // Maximum of pixels per second for this client (all workers together)
     rate: Option<u32>,
     // Canvas size, pixels outside are not sent
@@ -85,6 +94,7 @@ impl Config {
             ("Protocol", self.protocol.as_ref().unwrap_or(&self.transport).clone()),
             ("Template", self.template.trim_end().to_string()),
             ("Server", format!("{} port {}", self.server, self.port)),
+            ("IP version", if self.ipv6_only { "IPv6 only" } else { "IPv4 and IPv6" }.to_string()),
             ("Offset", format!("{}, {}", self.offset_x, self.offset_y)),
             ("Canvas", format!("{} x {}", or(self.width, "any"), or(self.height, "any"))),
             ("Limit", self.rate.map_or("unlimited".to_string(), |r| format!("{r} px/s"))),
@@ -154,15 +164,21 @@ fn worker(
     running: Arc<AtomicBool>,
     cfg: Arc<Config>,
     transport: &'static Transport,
+    start: Arc<Vec<u8>>,
     messages: Arc<Messages>,
-    messages_per_second: Option<f64>,
+    limiter: Arc<Limiter>,
 ) {
     thread::spawn(move || {
         let mut round = id;
-        let mut limiter = messages_per_second.map(Limiter::new);
 
         while running.load(Ordering::Relaxed) {
-            let mut connection = match (transport.connect)(&cfg.server, cfg.port) {
+            let connection = (transport.connect)(&cfg.server, cfg.port, cfg.ipv6_only).and_then(|mut c| {
+                if !start.is_empty() {
+                    c.send(&start)?;
+                }
+                Ok(c)
+            });
+            let mut connection = match connection {
                 Ok(c) => c,
                 Err(e) => {
                     status::log_error(&format!("Connecting to {} port {} failed: {e}", cfg.server, cfg.port));
@@ -176,21 +192,17 @@ fn worker(
 
             'connected: loop {
                 for i in (round % workers..messages.len()).step_by(workers) {
-                    if !running.load(Ordering::Relaxed) {
+                    if !limiter.wait(messages.pixels(i), || running.load(Ordering::Relaxed)) {
                         break 'connected;
                     }
-                    if let Some(limiter) = &mut limiter {
-                        limiter.wait();
-                    }
-                    let result = connection.send(messages.get(i));
-                    if result.is_ok() {
-                        status::add_pixels(messages.pixels(i));
-                    }
-                    if let Err(e) = result {
-                        status::log_error(&format!("Sending failed: {e}"));
-                        failed = true;
-                        round += 1;
-                        break 'connected;
+                    match connection.send(messages.get(i)) {
+                        Ok(bytes) => status::add_sent(messages.pixels(i), bytes),
+                        Err(e) => {
+                            status::log_error(&format!("Sending failed: {e}"));
+                            failed = true;
+                            round += 1;
+                            break 'connected;
+                        }
                     }
                 }
                 round += 1;
@@ -214,6 +226,7 @@ fn fetch_config(client: &Client, args: &Args, instance: &str) -> Result<Config, 
         .get(format!("{}/get_config", args.server))
         .header("X-API-Token", &args.token)
         .header("X-Client-Instance", instance)
+        .header("X-Client-Features", FEATURES)
         .send()?
         .error_for_status()?
         .text()?;
@@ -222,8 +235,8 @@ fn fetch_config(client: &Client, args: &Args, instance: &str) -> Result<Config, 
 }
 
 /// Downloads the image and prepares everything the workers need.
-/// Also returns how many messages all workers together may send per second.
-fn prepare(client: &Client, args: &Args, cfg: &Config) -> Result<(&'static Transport, Messages, Option<f64>), Box<dyn Error>> {
+/// Returns the transport, what to send once per connection and the messages.
+fn prepare(client: &Client, args: &Args, cfg: &Config) -> Result<(&'static Transport, Vec<u8>, Messages), Box<dyn Error>> {
     let transport = transport::find(&cfg.transport)
         .ok_or_else(|| format!("unknown transport '{}', this client may be outdated", cfg.transport))?;
 
@@ -252,18 +265,46 @@ fn prepare(client: &Client, args: &Args, cfg: &Config) -> Result<(&'static Trans
     if let Err(e) = sorted {
         log!("Draw pattern '{}' is invalid, drawing row by row: {e}", cfg.draw_mode);
     }
-    let pixels: Vec<Pixel> = pixels.iter().filter_map(on_canvas).collect();
+    let mut pixels: Vec<Pixel> = pixels.iter().filter_map(on_canvas).collect();
 
-    let messages = Messages::new(&pixels, &cfg.template, &cfg.server, cfg.port, transport.message_size)
-        .map_err(|e| format!("invalid template '{}': {e}", cfg.template))?;
+    // IPv6 addresses need brackets in a URL
+    let server = match cfg.server.parse::<std::net::Ipv6Addr>() {
+        Ok(address) if transport.name == "http" => format!("[{address}]"),
+        _ => cfg.server.clone(),
+    };
+    // Shortest form, for the most pixels through the same line. With a limit the line is not the
+    // bottleneck, so the pixels are sent exactly in the order of the draw pattern instead.
+    let tiled = match (&cfg.start, cfg.rate) {
+        (Some(start), None) => Some(
+            Messages::tiled(&pixels, start, &cfg.template, &server, cfg.port, transport.message_size)
+                .map_err(|e| format!("invalid start or template: {e}"))?,
+        ),
+        _ => None,
+    };
+    let start = match &cfg.start {
+        Some(template) => message::start(&mut pixels, template, &server, cfg.port)
+            .map_err(|e| format!("invalid start '{template}': {e}"))?,
+        None => Vec::new(),
+    };
+
+    let max_pixels = cfg.rate.map_or(u32::MAX, |rate| (rate / MESSAGES_PER_SECOND).max(1));
+    let messages = Messages::new(&pixels, &cfg.template, &server, cfg.port, transport.message_size, max_pixels)
+        .map_err(|e| format!("invalid template '{}': {e}", cfg.template.trim_end()))?;
+    // Tiles don't pay off if they contain only a few pixels each
+    let (start, mut messages) = match tiled {
+        Some(tiled) if tiled.size() < messages.size() => (Vec::new(), tiled),
+        _ => (start, messages),
+    };
     if messages.len() > 0 {
         (transport.check)(messages.get(0))
             .map_err(|e| format!("protocol and server on the dashboard don't fit together: {e}"))?;
     }
-    log!("Drawing {} pixels of the {w} x {h} image", pixels.len());
-    // The rate counts pixels, but a message can contain many of them
-    let messages_per_second = cfg.rate.map(|rate| rate.max(1) as f64 * messages.len() as f64 / pixels.len().max(1) as f64);
-    Ok((transport, messages, messages_per_second))
+    log!("Drawing {} pixels of the {w} x {h} image, {:.1} bytes per pixel",
+        pixels.len(), messages.size() as f64 / pixels.len().max(1) as f64);
+    if cfg.rate.is_none() && transport.message_size > 0 {
+        messages.fill(transport.message_size);
+    }
+    Ok((transport, start, messages))
 }
 
 fn main() {
@@ -276,6 +317,7 @@ fn main() {
     // Differs from `current` while the image can't be prepared
     let mut announced: Option<Config> = None;
     status::start();
+    let limiter = Arc::new(Limiter::new());
     let mut running = Arc::new(AtomicBool::new(false));
 
     loop {
@@ -288,16 +330,18 @@ fn main() {
                     cfg.print_changes(announced.as_ref());
                     announced = Some(cfg.clone());
                 }
+                // The limit applies in any case, even if the rest of the config can't be used
+                limiter.set_rate(cfg.rate);
                 match prepare(&client, &args, &cfg) {
                     // Keep drawing the old config and try again
                     Err(e) => log!("Preparing the image failed: {e}"),
-                    Ok((transport, messages, messages_per_second)) => {
+                    Ok((transport, start, messages)) => {
                         let workers = args.connections.max(1);
-                        let per_worker = messages_per_second.map(|m| m / workers as f64);
                         running.store(false, Ordering::Relaxed);
                         running = Arc::new(AtomicBool::new(true));
 
                         let shared_cfg = Arc::new(cfg.clone());
+                        let start = Arc::new(start);
                         let messages = Arc::new(messages);
                         // No pixel is on the canvas, or there are more clients than sections
                         let workers = if messages.len() == 0 {
@@ -308,7 +352,7 @@ fn main() {
                         };
                         status::set_workers(workers);
                         for id in 0..workers {
-                            worker(id, workers, running.clone(), shared_cfg.clone(), transport, messages.clone(), per_worker);
+                            worker(id, workers, running.clone(), shared_cfg.clone(), transport, start.clone(), messages.clone(), limiter.clone());
                         }
                         current = Some(cfg);
                     }

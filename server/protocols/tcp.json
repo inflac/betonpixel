@@ -1,5 +1,6 @@
 {
     "name": "TCP (breakwater)",
     "transport": "tcp",
-    "template": "PX {x} {y} {color}\n"
+    "start": "OFFSET {x} {y}\n",
+    "template": "PX {x} {y} {short}\n"
 }

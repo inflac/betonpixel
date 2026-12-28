@@ -1,5 +1,5 @@
 //! Draw patterns: the server sends a formula that gives every pixel a number,
-//! the pixels are drawn in ascending order. See "Draw patterns" in the README.
+//! the pixels are drawn in ascending order. See server/patterns/ for examples.
 
 use fasteval::{Compiler, Evaler};
 

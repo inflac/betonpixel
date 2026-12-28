@@ -10,12 +10,13 @@ use socket2::{Domain, Protocol, Socket, Type};
 use super::{Connection, TIMEOUT};
 
 const ECHO_REQUEST: u8 = 128;
+const IPV6_HEADER: usize = 40; // Contains the pixel, so it counts as sent data
 const ENOBUFS: i32 = 105; // Linux
 const RETRY_DELAY: Duration = Duration::from_millis(1);
 
 struct Ping(Socket);
 
-pub fn connect(_server: &str, _port: u16) -> io::Result<Box<dyn Connection>> {
+pub fn connect(_server: &str, _port: u16, _ipv6_only: bool) -> io::Result<Box<dyn Connection>> {
     // Unprivileged ping socket, or a raw socket (needs root or CAP_NET_RAW) where those are disabled
     let socket = Socket::new(Domain::IPV6, Type::DGRAM, Some(Protocol::ICMPV6))
         .or_else(|_| Socket::new(Domain::IPV6, Type::RAW, Some(Protocol::ICMPV6)))?;
@@ -40,7 +41,7 @@ fn buffer_full(e: &io::Error) -> bool {
 }
 
 impl Connection for Ping {
-    fn send(&mut self, message: &[u8]) -> io::Result<()> {
+    fn send(&mut self, message: &[u8]) -> io::Result<usize> {
         let target = SocketAddrV6::new(parse_address(message)?, 0, 0, 0);
         // Type, code, checksum (filled in by the kernel), id, sequence number
         let packet = [ECHO_REQUEST, 0, 0, 0, 0, 0, 0, 0];
@@ -51,7 +52,7 @@ impl Connection for Ping {
                 Err(e) if buffer_full(&e) && full_since.get_or_insert_with(Instant::now).elapsed() < TIMEOUT => {
                     thread::sleep(RETRY_DELAY);
                 }
-                result => return result.map(|_| ()),
+                result => return result.map(|size| IPV6_HEADER + size),
             }
         }
     }
