@@ -12,8 +12,8 @@
         <!-- Form to add a new Users -->
         <div class="user-registration">
             <form action="{{ url_for('users') }}" method="POST">
-                <label for="username">Github Username</label>
-                <input type="text" id="username" name="username" placeholder="Enter Github Username" required>
+                <label for="discord_id">Discord ID</label>
+                <input type="text" id="discord_id" name="discord_id" placeholder="17 to 20 digits" pattern="[0-9]{17,20}" title="17 to 20 digits. The page shows it after a login attempt." required>
                 <input type="hidden" id="csrf_token" name="csrf_token" value="{{ csrf_token() }}" />  
                 <button type="submit" class="register-button">Register User</button>
                 <br>
@@ -30,7 +30,8 @@
         <table class="clients-table">
             <thead>
                 <tr>
-                    <th>Github Username</th>
+                    <th>Discord User</th>
+                    <th>Discord ID</th>
                     <th>Last Login</th>
                     <th>Actions</th>
                 </tr>
@@ -38,14 +39,15 @@
             <tbody>
                 {% for user in users %}
                 <tr>
-                    <td>{{ user.name }}{% if user.admin %} (admin){% endif %}</td>
+                    <td>{{ user.name or '-' }}{% if user.admin %} (admin){% endif %}</td>
+                    <td>{{ user.discord_id or 'Old GitHub user, no access' }}</td>
                     {% if user.last_login_date %}
                     <td>{{ user.last_login_date.strftime("%Y-%m-%d %H:%M:%S") }}</td>
                     {% else %}
                     <td>Never</td>
                     {% endif %}
                     <td>
-                        <form action="{{ url_for('kick_user', username=user.name) }}" method="POST">
+                        <form action="{{ url_for('kick_user', id=user.id) }}" method="POST">
                             <input type="hidden" id="csrf_token" name="csrf_token" value="{{ csrf_token() }}" />  
                             <button type="submit" class="kick-button">Kick</button>
                         </form>                            

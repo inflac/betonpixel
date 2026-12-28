@@ -3,7 +3,7 @@ import logging
 
 from flask import Flask, render_template, request, redirect, url_for, session, send_from_directory, jsonify, send_file, flash
 from flask_socketio import SocketIO, emit, disconnect
-from authlib.integrations.flask_client import OAuth
+from authlib.integrations.flask_client import OAuth, OAuthError
 from flask_wtf.csrf import CSRFProtect
 from flask_wtf.csrf import CSRFError
 from functools import wraps
@@ -15,7 +15,7 @@ from datetime import datetime
 
 from models import db, add_missing_columns, Config, Clients, ActiveClients, Users
 from filehandler import sanitize_file, safe_file
-from utils import sanitize_string, generate_random, is_valid_ip, positive_int
+from utils import sanitize_string, generate_random, is_valid_ip, is_valid_discord_id, positive_int
 from patterns import PATTERNS, SECTION_MODES, DEFAULT_SECTION_SIZE, valid_pattern, valid_section_mode
 from protocols import PROTOCOLS, valid_protocol, protocol_problem
 from images import MAX_SIDE, original_path, render, image_info
@@ -65,13 +65,14 @@ DEFAULT_THEME = "38c3"
 
 
 oauth = OAuth(app)
-github = oauth.register(
-    name='github',
-    client_id=os.environ.get('GITHUB_CLIENT_ID'),
-    client_secret=os.environ.get('GITHUB_CLIENT_SECRET'),
-    authorize_url='https://github.com/login/oauth/authorize',
-    access_token_url='https://github.com/login/oauth/access_token',
-    client_kwargs={'scope': 'user:name'},
+discord = oauth.register(
+    name='discord',
+    client_id=os.environ.get('DISCORD_CLIENT_ID'),
+    client_secret=os.environ.get('DISCORD_CLIENT_SECRET'),
+    authorize_url='https://discord.com/oauth2/authorize',
+    access_token_url='https://discord.com/api/oauth2/token',
+    api_base_url='https://discord.com/api/',
+    client_kwargs={'scope': 'identify'},
 )
 
 def login_required(view):
@@ -82,11 +83,11 @@ def login_required(view):
     @wraps(view)
     def decorated_view(*args, **kwargs):
         # Redirect to the login route if the user do not have a session
-        if not session.get('token'):
+        if not session.get('discord_id'):
             return redirect(url_for('login', next=request.url))
 
-        # If username from session don't dissolve to a user obj, return index page
-        user = Users.get_user_from_users(session['user_name'])
+        # If the id from the session doesn't belong to a user anymore, return index page
+        user = Users.get_by_discord_id(session['discord_id'])
         if not user:
             session.clear()
             return redirect(url_for('index'))
@@ -96,44 +97,44 @@ def login_required(view):
 
 @app.route('/login')
 def login():
+    if not discord.client_id or not discord.client_secret:
+        return error_page("Login is not set up. Enter DISCORD_CLIENT_ID and DISCORD_CLIENT_SECRET in the .env file.")
     redirect_uri = url_for('auth', _external=True)
-    return github.authorize_redirect(redirect_uri)
+    return discord.authorize_redirect(redirect_uri)
 
 @app.route('/auth')
 def auth():
-    token = github.authorize_access_token()
-    if not token: 
+    try:
+        token = discord.authorize_access_token()
+    except OAuthError as e:                             # E.g. the user clicked on cancel
+        logger.warning(f"Login failed: {e}")
         return error_page("Login failed")
 
-    user = github.get('https://api.github.com/user', token=token)
-    if not user.ok:
-        return error_page("Failed to fetch user data from GitHub")
+    response = discord.get('users/@me', token=token)
+    if not response.ok:
+        return error_page("Failed to fetch user data from Discord")
 
-    user_data = user.json()
-    session['user_name'] = user_data['login']
+    # Users are recognized by their id, because names can be changed and then be taken by someone else
+    user_data = response.json()
+    discord_id = user_data['id']
 
-    user = Users.get_user_from_users(session['user_name'])
-
-    if user:                                            # Authenticate existing user
-        session['token'] = token
-        if user.admin: session['admin'] = True
-        user.set_last_login_date()
-        return redirect(url_for('dashboard'))
-    else:                                               # User not registered yet
-        # Check if user is the preconfigured admin
-        if user_data['login'] == os.getenv("ADMIN_GITHUB_USERNAME"):
-            if Users.add_user_to_users(session['user_name'], admin=True):
-                session['admin'] = True
-                user = Users.get_user_from_users(user_data['login'])
-                user.set_last_login_date()
-                return redirect(url_for('dashboard'))
+    user = Users.get_by_discord_id(discord_id)
+    if not user and discord_id == os.getenv("ADMIN_DISCORD_ID"): # Preconfigured admin
+        if not Users.add_user(discord_id, admin=True):
             return error_page("User couldn't be added to the database")
-    return redirect(url_for("index"))
+        user = Users.get_by_discord_id(discord_id)
+    if not user:
+        return error_page(f"You are not registered yet. Send your Discord ID to an admin. {discord_id}"), 403
+
+    session['discord_id'] = discord_id
+    session['admin'] = user.admin
+    user.set_login(user_data['username'])
+    return redirect(url_for('dashboard'))
 
 
 @app.route('/logout', methods=['GET'])
 def logout():
-    if session.get('token'):
+    if session.get('discord_id'):
         session.clear()
         return render_template("index.html", message="You have been logged out successfully!")
     else:
@@ -186,19 +187,20 @@ def users():
     if request.method == "GET":
         return render_template("users.html", users=Users.get_all_users())
     if request.method == "POST":
-        username = sanitize_string(request.form.get("username", ""))
+        discord_id = request.form.get("discord_id", "").strip()
+        if not is_valid_discord_id(discord_id):
+            return error_page("This is not a Discord ID. It has 17 to 20 digits.")
         admin = sanitize_string(request.form.get("admin", ""))
         if admin != "on": admin = False 
         else: admin = True
-        Users.add_user_to_users(username, admin)
+        Users.add_user(discord_id, admin)
         return redirect(url_for("users"))
 
 @app.route('/kick_user', methods=['POST'])
 @login_required
 def kick_user():
     if not session.get("admin"): return error_page("Permission denied! This action has been logged.")
-    username = sanitize_string(request.args.get("username", ""))
-    Users.remove_user(username)
+    Users.remove_user(positive_int(request.args.get("id")))
     return redirect(url_for("users"))
     
 

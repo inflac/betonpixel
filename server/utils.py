@@ -44,6 +44,10 @@ def positive_int(content):
     return number if 1 <= number <= 0xFFFFFFFF else None
 
 
+def is_valid_discord_id(content: str) -> bool:
+    return bool(re.fullmatch(r'[0-9]{17,20}', content))
+
+
 def is_valid_ip(ip_string: str) -> bool:
     """
     Check if a given string is a valid IPv4 or IPv6 address.

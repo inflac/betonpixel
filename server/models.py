@@ -23,11 +23,12 @@ def commit_db_changes():
 
 def add_missing_columns():
     """create_all() does not change existing tables, so add columns that are newer than the database."""
-    existing = [column["name"] for column in inspect(db.engine).get_columns("config")]
-    for column in Config.__table__.columns:
-        if column.name not in existing:
-            definition = CreateColumn(column).compile(db.engine)
-            db.session.execute(text(f"ALTER TABLE config ADD COLUMN {definition}"))
+    for table in db.metadata.sorted_tables:
+        existing = [column["name"] for column in inspect(db.engine).get_columns(table.name)]
+        for column in table.columns:
+            if column.name not in existing:
+                definition = CreateColumn(column).compile(db.engine)
+                db.session.execute(text(f"ALTER TABLE {table.name} ADD COLUMN {definition}"))
     db.session.commit()
 
 
@@ -273,90 +274,46 @@ class Uploads(db.Model):
 class Users(db.Model):
     __tablename__ = 'users'
     id = db.Column(db.Integer, primary_key=True)
-    name = db.Column(db.String(100), nullable=False)
+    # Empty for users from the time of the GitHub login. They can't log in anymore.
+    discord_id = db.Column(db.String(20), nullable=True)
+    name = db.Column(db.String(100), nullable=False)     # Only shown, empty until the first login
     admin = db.Column(db.Boolean, nullable=False, default=False)
     last_login_date = db.Column(db.DateTime, nullable=True, default=None)
 
-    def __init__(self, user_name, admin):
-        self.name = user_name
-        self.admin = admin
-
-        
     @classmethod
-    def add_user_to_users(cls, user_name: str, admin: bool = False) -> bool:
+    def add_user(cls, discord_id: str, admin: bool = False) -> bool:
         """
         Add a new user to the users table.
 
-        This method adds a user with the specified attributes to the users table.
-        If a user with the same username already exists, it will not add a duplicate.
-
-        :param user_name: The username to add.
+        :param discord_id: The Discord ID of the user.
         :param admin: Whether the user has admin privileges.
-        :return: True if the user is added successfully, False otherwise.
+        :return: True if the user is added successfully, False on error or if the user already exists.
         """
-        if cls.get_user_from_users(user_name):
-            logger.warning(f"User '{user_name}' already exists in the users table.")
+        if cls.get_by_discord_id(discord_id):
+            logger.warning(f"User '{discord_id}' already exists in the users table.")
             return False
+        db.session.add(cls(discord_id=discord_id, name='', admin=admin))
+        return commit_db_changes()
 
-        try:
-            user = cls(user_name=user_name, admin=admin)
-            db.session.add(user)
-            db.session.commit()
-            logger.info(f"User '{user_name}'(admin: {admin}) added to the users table successfully.")
-            return True
-        except SQLAlchemyError as e:
-            logger.error(f"An error occurred while adding a user to the users table: {e}")
-            db.session.rollback()
-            return False
-        
     @classmethod
-    def remove_user(cls, user_name: str) -> bool:
+    def remove_user(cls, user_id: int) -> bool:
         """
-        Remove a user from the users table by username.
+        Remove a user from the users table.
 
-        This method queries the database for a user with the specified username.
-        If the user exists, it deletes the user from the database.
-
-        :param user_name: The username of the user to remove.
+        :param user_id: The id of the table row, not the Discord ID.
         :return: True if the user was successfully removed, False otherwise.
         """
-        try:
-            user = db.session.query(cls).filter(cls.name == user_name).first()
-            if not user:
-                logger.warning(f"User '{user_name}' not found in the users table.")
-                return False
-            
-            db.session.delete(user)
-            db.session.commit()
-            logger.info(f"User '{user_name}' successfully removed from the users table.")
-            return True
-        except SQLAlchemyError as e:
-            logger.error(f"An error occurred while removing the user '{user_name}': {e}")
-            db.session.rollback()  # Rollback in case of an error
+        user = cls.query.filter_by(id=user_id).first()
+        if not user:
+            logger.warning(f"User {user_id} not found in the users table.")
             return False
+        db.session.delete(user)
+        return commit_db_changes()
 
     @classmethod
-    def get_user_from_users(cls, user_name: str):
-        """
-        Retrieve a user from the users table by username.
-
-        This method queries the database for a user with the specified username.
-        If the user exists, it returns the Users object; otherwise, it returns None.
-
-        :param user_name: The username to look for.
-        :return: The Users object if found, None otherwise.
-        """
-        try:
-            user = db.session.query(cls).filter(cls.name == user_name).first()
-            if user:
-                logger.debug(f"User '{user_name}' found in the users table.")
-                return user
-            else:
-                logger.debug(f"User '{user_name}' not found in the users table.")
-                return None
-        except SQLAlchemyError as e:
-            logger.error(f"An error occurred while retrieving a user from the users table: {e}")
-            return None
+    def get_by_discord_id(cls, discord_id: str):
+        """Return the user with the Discord ID, None if there is none."""
+        return cls.query.filter_by(discord_id=discord_id).first() if discord_id else None
 
     @classmethod
     def get_all_users(cls) -> list:
@@ -379,6 +336,8 @@ class Users(db.Model):
             logger.error(f"An error occurred while retrieving users from the users table: {e}")
             return []
         
-    def set_last_login_date(self):
+    def set_login(self, name: str):
+        """Remember the current name and the time of the login."""
+        self.name = name
         self.last_login_date = datetime.now()
         commit_db_changes()

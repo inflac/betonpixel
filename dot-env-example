@@ -1,11 +1,14 @@
 #rename this file to e.g. .env
-GITHUB_CLIENT_ID="ENTER_GITHUB_CLIENT_ID_HERE"
-GITHUB_CLIENT_SECRET="ENTER_GITHUB_CLIENT_SECRET_HERE"
+# https://discord.com/developers/applications -> New Application -> OAuth2
+# Add this redirect there: http://127.0.0.1:5000/auth
+DISCORD_CLIENT_ID="ENTER_DISCORD_CLIENT_ID_HERE"
+DISCORD_CLIENT_SECRET="ENTER_DISCORD_CLIENT_SECRET_HERE"
 
 UPLOAD_FOLDER="static/uploads"
 FLASK_SECRET_KEY="test"
 
-ADMIN_GITHUB_USERNAME="ENTER_THE_PAGE_ADMINS_GITHUB_USERNAME_HERE"
+# The number, not the name. The page shows it if you log in without being registered.
+ADMIN_DISCORD_ID="ENTER_THE_PAGE_ADMINS_DISCORD_ID_HERE"
 
 # Only for Docker: address and port of the server.
 # 127.0.0.1 = only this computer, 0.0.0.0 = clients on other computers can connect, too
