@@ -24,8 +24,6 @@ const CONFIG_INTERVAL: Duration = Duration::from_secs(15);
 const RECONNECT_DELAY: Duration = Duration::from_secs(2);
 /// With a limit, the messages are small enough to send at least this many per second
 const MESSAGES_PER_SECOND: u32 = 50;
-/// Tells the server what this client can do, so it sends older clients a config they understand
-const FEATURES: &str = "short";
 
 //
 // ================= CLI =================
@@ -51,21 +49,18 @@ struct Args {
 struct Config {
     draw_mode: String,
     // Only shown to the user, `transport` and `template` are what counts
-    protocol: Option<String>,
-    // Formula of the draw pattern, see pattern.rs. Missing on old servers.
-    draw_key: Option<String>,
+    protocol: String,
+    // Formula of the draw pattern, see pattern.rs
+    draw_key: String,
     image_path: String,
     offset_x: i32,
     offset_y: i32,
     port: u16,
     server: String,
-    // Never use IPv4 for the pixels. Missing on old servers.
-    #[serde(default)]
+    // Never use IPv4 for the pixels
     ipv6_only: bool,
-    // How and what to send per pixel, see transport/ and message.rs. Old servers only know TCP.
-    #[serde(default = "default_transport")]
+    // How and what to send per pixel, see transport/ and message.rs
     transport: String,
-    #[serde(default = "default_template")]
     template: String,
     // Moves the origin, the pixels are then relative to its {x} and {y}. See message.rs.
     start: Option<String>,
@@ -77,9 +72,7 @@ struct Config {
     // Side length of the sections, see sections.rs. Missing: the image is drawn as a whole.
     section_size: Option<u32>,
     // This client draws every `parts`-th section, starting with `part`
-    #[serde(default)]
     part: usize,
-    #[serde(default = "default_parts")]
     parts: usize,
     // Changes on every upload, even when image_path stays the same
     // (uploads are always saved as pixelimg.<ext>), so it must be part of the comparison.
@@ -91,7 +84,7 @@ impl Config {
     fn describe(&self) -> Vec<(&'static str, String)> {
         let or = |value: Option<u32>, default: &str| value.map_or(default.to_string(), |v| v.to_string());
         vec![
-            ("Protocol", self.protocol.as_ref().unwrap_or(&self.transport).clone()),
+            ("Protocol", self.protocol.clone()),
             ("Template", self.template.trim_end().to_string()),
             ("Server", format!("{} port {}", self.server, self.port)),
             ("IP version", if self.ipv6_only { "IPv6 only" } else { "IPv4 and IPv6" }.to_string()),
@@ -118,18 +111,6 @@ impl Config {
             }
         }
     }
-}
-
-fn default_parts() -> usize {
-    1
-}
-
-fn default_transport() -> String {
-    "tcp".to_string()
-}
-
-fn default_template() -> String {
-    "PX {x} {y} {color}\n".to_string()
 }
 
 //
@@ -226,7 +207,6 @@ fn fetch_config(client: &Client, args: &Args, instance: &str) -> Result<Config, 
         .get(format!("{}/get_config", args.server))
         .header("X-API-Token", &args.token)
         .header("X-Client-Instance", instance)
-        .header("X-Client-Features", FEATURES)
         .send()?
         .error_for_status()?
         .text()?;
@@ -256,11 +236,9 @@ fn prepare(client: &Client, args: &Args, cfg: &Config) -> Result<(&'static Trans
     };
     pixels.retain(|p| on_canvas(p).is_some());
 
-    let key = cfg.draw_key.as_deref();
-    let sorted = match (cfg.section_size, key) {
-        (Some(size), _) => sections::split(&mut pixels, w, h, size, (cfg.part, cfg.parts), key),
-        (None, Some(key)) => pattern::sort_pixels(&mut pixels, w, h, key),
-        (None, None) => Ok(()),
+    let sorted = match cfg.section_size {
+        Some(size) => sections::split(&mut pixels, w, h, size, (cfg.part, cfg.parts), &cfg.draw_key),
+        None => pattern::sort_pixels(&mut pixels, w, h, &cfg.draw_key),
     };
     if let Err(e) = sorted {
         log!("Draw pattern '{}' is invalid, drawing row by row: {e}", cfg.draw_mode);

@@ -14,7 +14,7 @@ pub fn split(
     h: u32,
     size: u32,
     (part, parts): (usize, usize),
-    key: Option<&str>,
+    key: &str,
 ) -> Result<(), fasteval::Error> {
     let size = size.max(1);
     let section = |p: &Px| (p[1] as u32 / size, p[0] as u32 / size);
@@ -34,7 +34,7 @@ pub fn split(
             p[0] -= left as u16;
             p[1] -= top as u16;
         }
-        if let (Some(key), Ok(())) = (key, &result) {
+        if result.is_ok() {
             result = sort_pixels(&mut local, size.min(w - left), size.min(h - top), key);
         }
         out.extend(local.into_iter().map(|mut p| {
@@ -58,7 +58,7 @@ mod tests {
 
     fn draw(w: u16, h: u16, size: u32, part: (usize, usize), key: &str) -> Vec<(u16, u16)> {
         let mut pixels = image(w, h);
-        split(&mut pixels, w as u32, h as u32, size, part, Some(key)).unwrap();
+        split(&mut pixels, w as u32, h as u32, size, part, key).unwrap();
         pixels.iter().map(|p| (p[0], p[1])).collect()
     }
 
@@ -93,7 +93,7 @@ mod tests {
     #[test]
     fn invalid_formula_keeps_all_pixels() {
         let mut pixels = image(20, 20);
-        assert!(split(&mut pixels, 20, 20, 8, (0, 1), Some("foo")).is_err());
+        assert!(split(&mut pixels, 20, 20, 8, (0, 1), "foo").is_err());
         assert_eq!(pixels.len(), 400);
     }
 }

@@ -60,7 +60,7 @@ def render(instance_folder: str, upload_folder: str, width, height):
     """
     original = _single_file(instance_folder, "original.")
     if original is None:
-        # Image from before the original was kept
+        # Nothing was uploaded yet: use the image that comes with the project
         current = _single_file(upload_folder)
         if current is None:
             return None

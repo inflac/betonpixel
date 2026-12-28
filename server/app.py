@@ -1,7 +1,7 @@
 import os
 import logging
 
-from flask import Flask, render_template, request, redirect, url_for, session, send_from_directory, jsonify, send_file, flash
+from flask import Flask, render_template, request, redirect, url_for, session, send_from_directory, jsonify, flash
 from flask_socketio import SocketIO, emit, disconnect
 from authlib.integrations.flask_client import OAuth, OAuthError
 from flask_wtf.csrf import CSRFProtect
@@ -13,7 +13,7 @@ from dotenv import load_dotenv
 from datetime import datetime
 
 
-from models import db, add_missing_columns, Config, Clients, ActiveClients, Users
+from models import db, Config, Clients, ActiveClients, Users
 from filehandler import sanitize_file, safe_file
 from utils import sanitize_string, generate_random, is_valid_ip, is_valid_discord_id, positive_int
 from patterns import PATTERNS, SECTION_MODES, DEFAULT_SECTION_SIZE, valid_pattern, valid_section_mode
@@ -36,7 +36,6 @@ db.init_app(app)
 # Create the database tables
 with app.app_context():
     db.create_all()
-    add_missing_columns()
     # Initilize the Config object
     config = Config.get_instance()
 
@@ -311,9 +310,6 @@ def get_config():
         protocol = PROTOCOLS[config["protocol"]]
         config["transport"] = protocol["transport"]
         config["template"] = protocol["template"]
-        # Older clients would reject the whole config, including the limit
-        if "short" not in request.headers.get("X-Client-Features", "").split(","):
-            config["template"] = config["template"].replace("{short}", "{color}")
         config["start"] = protocol["start"]
         # Values from the dashboard take precedence over those of the protocol
         config["rate"] = config.pop("client_limit") or protocol["rate"]
@@ -329,19 +325,6 @@ def get_config():
         part, parts = ActiveClients.check_in(ip, instance)
         config["part"], config["parts"] = (part, parts) if mode == "split" else (0, 1)
         return jsonify(config)
-    return redirect(url_for("index"))
-
-@app.route("/get_image", methods=["GET"])
-def get_image():
-    secret = request.args.get("secret")
-    if not secret: return redirect(url_for("index"))
-
-    ip = request.headers.get('X-Forwarded-For', request.remote_addr)
-    client = Clients.get_client_by_ip(ip)
-    if client and ip == client.ip and client.secret == secret:
-        uploads_content = os.listdir(os.path.join("static", "uploads"))
-        if len(uploads_content) == 1:
-            return send_file(os.path.join("static", "uploads", uploads_content[0]), mimetype='image/png')
     return redirect(url_for("index"))
 
 def current_theme() -> str:

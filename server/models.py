@@ -1,9 +1,7 @@
 import logging
 
 from flask_sqlalchemy import SQLAlchemy
-from sqlalchemy import inspect, text
 from sqlalchemy.exc import SQLAlchemyError
-from sqlalchemy.schema import CreateColumn
 from datetime import datetime, timedelta
 
 logger = logging.getLogger()
@@ -21,17 +19,6 @@ def commit_db_changes():
     return True
 
 
-def add_missing_columns():
-    """create_all() does not change existing tables, so add columns that are newer than the database."""
-    for table in db.metadata.sorted_tables:
-        existing = [column["name"] for column in inspect(db.engine).get_columns(table.name)]
-        for column in table.columns:
-            if column.name not in existing:
-                definition = CreateColumn(column).compile(db.engine)
-                db.session.execute(text(f"ALTER TABLE {table.name} ADD COLUMN {definition}"))
-    db.session.commit()
-
-
 class Config(db.Model):
     __tablename__ = 'config'
     id = db.Column(db.Integer, primary_key=True)
@@ -40,7 +27,7 @@ class Config(db.Model):
     offset_x = db.Column(db.Integer, nullable=False)
     offset_y = db.Column(db.Integer, nullable=False)
     draw_mode = db.Column(db.String(100), nullable=False)
-    protocol = db.Column(db.String(100), nullable=False, default='tcp', server_default='tcp')
+    protocol = db.Column(db.String(100), nullable=False, default='tcp')
     # Empty means: use the value of the protocol
     client_limit = db.Column(db.Integer, nullable=True)   # Pixels per second and client
     canvas_width = db.Column(db.Integer, nullable=True)
@@ -274,8 +261,7 @@ class Uploads(db.Model):
 class Users(db.Model):
     __tablename__ = 'users'
     id = db.Column(db.Integer, primary_key=True)
-    # Empty for users from the time of the GitHub login. They can't log in anymore.
-    discord_id = db.Column(db.String(20), nullable=True)
+    discord_id = db.Column(db.String(20), unique=True, nullable=False)
     name = db.Column(db.String(100), nullable=False)     # Only shown, empty until the first login
     admin = db.Column(db.Boolean, nullable=False, default=False)
     last_login_date = db.Column(db.DateTime, nullable=True, default=None)
@@ -313,7 +299,7 @@ class Users(db.Model):
     @classmethod
     def get_by_discord_id(cls, discord_id: str):
         """Return the user with the Discord ID, None if there is none."""
-        return cls.query.filter_by(discord_id=discord_id).first() if discord_id else None
+        return cls.query.filter_by(discord_id=discord_id).first()
 
     @classmethod
     def get_all_users(cls) -> list:

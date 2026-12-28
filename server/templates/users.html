@@ -40,7 +40,7 @@
                 {% for user in users %}
                 <tr>
                     <td>{{ user.name or '-' }}{% if user.admin %} (admin){% endif %}</td>
-                    <td>{{ user.discord_id or 'Old GitHub user, no access' }}</td>
+                    <td>{{ user.discord_id }}</td>
                     {% if user.last_login_date %}
                     <td>{{ user.last_login_date.strftime("%Y-%m-%d %H:%M:%S") }}</td>
                     {% else %}
