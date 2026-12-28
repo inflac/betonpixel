@@ -1,15 +1,17 @@
 #rename this file to e.g. .env
 # https://discord.com/developers/applications -> New Application -> OAuth2
-# Add this redirect there: http://127.0.0.1:5000/auth
+# Add these redirects there: http://127.0.0.1:5000/auth
+# and for other devices:      https://<IP of this computer>:5443/auth
 DISCORD_CLIENT_ID="ENTER_DISCORD_CLIENT_ID_HERE"
 DISCORD_CLIENT_SECRET="ENTER_DISCORD_CLIENT_SECRET_HERE"
 
 UPLOAD_FOLDER="static/uploads"
-FLASK_SECRET_KEY="test"
+# Create one with: openssl rand -hex 32
+FLASK_SECRET_KEY=""
 
 # The number, not the name. The page shows it if you log in without being registered.
 ADMIN_DISCORD_ID="ENTER_THE_PAGE_ADMINS_DISCORD_ID_HERE"
 
-# Only for Docker: address and port of the server.
-# 127.0.0.1 = only this computer, 0.0.0.0 = clients on other computers can connect, too
-LISTEN="127.0.0.1:5000"
+# Only for Docker: address of the server, without a port.
+# 127.0.0.1 = only this computer, 0.0.0.0 = other computers and phones can connect, too
+LISTEN="127.0.0.1"

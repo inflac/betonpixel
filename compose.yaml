@@ -2,6 +2,9 @@
 # Logs:   docker compose logs -f
 # Stop:   docker compose down
 #
+# Dashboard:  http://127.0.0.1:5000 on this computer, https://<IP>:5443 on other devices
+# Clients:    --server http://<IP>:5000
+#
 # Needs a .env file, see dot-env-example.
 services:
   server:
@@ -19,8 +22,24 @@ services:
     env_file: .env
     environment:
       UPLOAD_FOLDER: static/uploads
-      LISTEN: "${LISTEN:-127.0.0.1:5000}"
+      LISTEN: "${LISTEN:-127.0.0.1}"
+      HTTPS_PORT: 5443 # Same as in the Caddyfile
     volumes:
       - ./server/instance:/app/instance # Database and original image
       - ./server/static/uploads:/app/static/uploads
       - /etc/localtime:/etc/localtime:ro # Time zone
+
+  https:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    network_mode: host
+    depends_on:
+      - server
+    environment:
+      LISTEN: "${LISTEN:-127.0.0.1}"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy:/data # Certificate
+
+volumes:
+  caddy:

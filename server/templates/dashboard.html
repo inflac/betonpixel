@@ -144,7 +144,7 @@
         const csrfToken = csrfTokenElement.value;
 
         // Establish WebSocket connection
-        var socket = io.connect('http://' + document.domain + ':' + location.port);
+        var socket = io();
 
         // Listen for image updates from the server
         socket.on('image_update', function(data) {

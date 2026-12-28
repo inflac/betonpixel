@@ -4,6 +4,7 @@ import logging
 from flask import Flask, render_template, request, redirect, url_for, session, send_from_directory, jsonify, flash
 from flask_socketio import SocketIO, emit, disconnect
 from authlib.integrations.flask_client import OAuth, OAuthError
+from authlib.integrations.base_client import MismatchingStateError
 from flask_wtf.csrf import CSRFProtect
 from flask_wtf.csrf import CSRFError
 from functools import wraps
@@ -74,6 +75,16 @@ discord = oauth.register(
     client_kwargs={'scope': 'identify'},
 )
 
+@app.before_request
+def redirect_to_https():
+    """Browsers don't keep the login on http://, except on this computer. The clients still use http://."""
+    port = os.environ.get('HTTPS_PORT')
+    host = urlparse(request.host_url).hostname
+    if (port and not request.is_secure and host not in ('127.0.0.1', 'localhost')
+            and request.method == 'GET' and 'text/html' in request.headers.get('Accept', '')):
+        return redirect(f"https://{host}:{port}{request.full_path.rstrip('?')}")
+
+
 def login_required(view):
     """
     Decorator function to protect routes that require authentication.
@@ -106,7 +117,10 @@ def auth():
     try:
         token = discord.authorize_access_token()
     except OAuthError as e:                             # E.g. the user clicked on cancel
-        logger.warning(f"Login failed: {e}")
+        cookie = "with" if app.config['SESSION_COOKIE_NAME'] in request.cookies else "without"
+        logger.warning(f"Login failed on {request.host_url} {cookie} cookie: {e}")
+        if isinstance(e, MismatchingStateError):        # Started in another browser or on another address
+            return error_page("Login failed. Please start again and stay in the same browser.")
         return error_page("Login failed")
 
     response = discord.get('users/@me', token=token)

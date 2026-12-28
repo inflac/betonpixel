@@ -1,0 +1,26 @@
+# HTTPS for the dashboard: browsers only keep the login on https:// or on 127.0.0.1.
+# The certificate is made here, so browsers show a warning once. It works with any IP.
+{
+	admin off
+	auto_https disable_redirects
+	skip_install_trust
+	default_sni betonpixel
+	servers {
+		protocols h1 h2
+	}
+	pki {
+		ca local {
+			intermediate_lifetime 1000d
+		}
+	}
+}
+
+https://betonpixel:5443, https://:5443 {
+	bind {$LISTEN}
+	tls {
+		issuer internal {
+			lifetime 365d
+		}
+	}
+	reverse_proxy 127.0.0.1:5000
+}
