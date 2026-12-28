@@ -21,7 +21,7 @@
                         {% endfor %}
                     </select>
                 </form>
-                {% if session.get('discord_id') %}
+                {% if session.get('login') %}
                 <a href="{{ url_for('dashboard') }}" {% if request.path == url_for('dashboard') %}class="selected"{% endif %}>Home</a>
                 <a href="{{ url_for('clients') }}" {% if request.path == url_for('clients') %}class="selected"{% endif %}>Clients</a>
                 {% if session.get('admin') %}

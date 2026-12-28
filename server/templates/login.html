@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+
+{% block title %}Login{% endblock %}
+
+{% block content %}
+    <div class="head-container">
+        <h1>Login</h1>
+        <p class="problem">{{ problem or '' }}</p>
+        {% if discord %}
+        <form class="input-group" action="{{ url_for('login_discord') }}" method="GET">
+            <button type="submit">Login with Discord</button>
+        </form>
+        {% endif %}
+        <form class="input-group" action="{{ url_for('login') }}" method="POST">
+            <label for="token">Login Token</label>
+            <input type="password" id="token" name="token" autocomplete="current-password" required>
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit">Login with Token</button>
+        </form>
+    </div>
+{% endblock %}

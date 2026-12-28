@@ -16,7 +16,7 @@ from datetime import datetime
 
 from models import db, Config, Clients, ActiveClients, Users
 from filehandler import sanitize_file, safe_file
-from utils import sanitize_string, generate_random, is_valid_ip, is_valid_discord_id, positive_int
+from utils import sanitize_string, generate_random, hash_token, is_valid_ip, is_valid_discord_id, positive_int
 from patterns import PATTERNS, SECTION_MODES, DEFAULT_SECTION_SIZE, valid_pattern, valid_section_mode
 from protocols import PROTOCOLS, valid_protocol, protocol_problem
 from images import MAX_SIDE, original_path, render, image_info
@@ -93,22 +93,39 @@ def login_required(view):
     @wraps(view)
     def decorated_view(*args, **kwargs):
         # Redirect to the login route if the user do not have a session
-        if not session.get('discord_id'):
+        if not session.get('login'):
             return redirect(url_for('login', next=request.url))
 
-        # If the id from the session doesn't belong to a user anymore, return index page
-        user = Users.get_by_discord_id(session['discord_id'])
-        if not user:
+        # If the session doesn't belong to a user anymore, return index page
+        if not Users.find(**session['login']):
             session.clear()
             return redirect(url_for('index'))
 
         return view(*args, **kwargs)
     return decorated_view
 
-@app.route('/login')
+def start_session(user, name: str, **login):
+    """Log the user in. login is what the user is recognized by: discord_id or token_hash."""
+    session['login'] = login
+    session['admin'] = user.admin
+    user.set_login(name)
+    return redirect(url_for('dashboard'))
+
+@app.route('/login', methods=['GET', 'POST'])
 def login():
-    if not discord.client_id or not discord.client_secret:
-        return error_page("Login is not set up. Enter DISCORD_CLIENT_ID and DISCORD_CLIENT_SECRET in the .env file.")
+    problem = None
+    if request.method == 'POST':
+        token_hash = hash_token(request.form.get('token', '').strip())
+        user = Users.find(token_hash=token_hash)
+        if user:
+            return start_session(user, user.name, token_hash=token_hash)
+        logger.warning(f"Login with a wrong token from {request.remote_addr}")
+        problem = "This token is not valid."
+    return render_template('login.html', problem=problem,
+                           discord=discord.client_id and discord.client_secret), 403 if problem else 200
+
+@app.route('/login/discord')
+def login_discord():
     redirect_uri = url_for('auth', _external=True)
     return discord.authorize_redirect(redirect_uri)
 
@@ -131,23 +148,20 @@ def auth():
     user_data = response.json()
     discord_id = user_data['id']
 
-    user = Users.get_by_discord_id(discord_id)
+    user = Users.find(discord_id=discord_id)
     if not user and discord_id == os.getenv("ADMIN_DISCORD_ID"): # Preconfigured admin
-        if not Users.add_user(discord_id, admin=True):
+        if not Users.add_user(discord_id=discord_id, admin=True):
             return error_page("User couldn't be added to the database")
-        user = Users.get_by_discord_id(discord_id)
+        user = Users.find(discord_id=discord_id)
     if not user:
         return error_page(f"You are not registered yet. Send your Discord ID to an admin. {discord_id}"), 403
 
-    session['discord_id'] = discord_id
-    session['admin'] = user.admin
-    user.set_login(user_data['username'])
-    return redirect(url_for('dashboard'))
+    return start_session(user, user_data['username'], discord_id=discord_id)
 
 
 @app.route('/logout', methods=['GET'])
 def logout():
-    if session.get('discord_id'):
+    if session.get('login'):
         session.clear()
         return render_template("index.html", message="You have been logged out successfully!")
     else:
@@ -200,13 +214,21 @@ def users():
     if request.method == "GET":
         return render_template("users.html", users=Users.get_all_users())
     if request.method == "POST":
+        admin = request.form.get("admin") == "on"
+        if "name" in request.form:                          # User with a login token
+            name = sanitize_string(request.form["name"], extend_allowd_chars=True).strip()[:50]
+            if not name:
+                return error_page("The name is empty or has invalid characters")
+            token = generate_random(24)
+            if not Users.add_user(token_hash=hash_token(token), name=name, admin=admin):
+                return error_page("There is already a user with this name")
+            # Only the hash is saved, so this is the only time the token can be shown
+            return render_template("users.html", users=Users.get_all_users(), new_name=name, new_token=token)
+
         discord_id = request.form.get("discord_id", "").strip()
         if not is_valid_discord_id(discord_id):
             return error_page("This is not a Discord ID. It has 17 to 20 digits.")
-        admin = sanitize_string(request.form.get("admin", ""))
-        if admin != "on": admin = False 
-        else: admin = True
-        Users.add_user(discord_id, admin)
+        Users.add_user(discord_id=discord_id, admin=admin)
         return redirect(url_for("users"))
 
 @app.route('/kick_user', methods=['POST'])
@@ -356,7 +378,7 @@ def set_theme():
         return error_page("Invalid theme selected.")
 
     # Only return to pages that can be reopened with GET (not e.g. /logout or /set_theme)
-    pages = [url_for(page) for page in ("index", "dashboard", "clients", "users")]
+    pages = [url_for(page) for page in ("index", "login", "dashboard", "clients", "users")]
     previous = urlparse(request.referrer or "").path
     resp = redirect(previous if previous in pages else url_for("index"))
     resp.set_cookie("theme", theme, max_age=60*60*24*365,

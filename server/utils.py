@@ -1,3 +1,4 @@
+import hashlib
 import json
 import logging
 import os
@@ -16,6 +17,10 @@ def generate_random(length=64) -> str:
     """
 
     return secrets.token_urlsafe(length)
+
+def hash_token(token: str) -> str:
+    """Hash of a random token. It can't be guessed, so it needs no salt or slow hash like a password."""
+    return hashlib.sha256(token.encode()).hexdigest()
 
 def sanitize_string(content:str, extend_allowd_chars=False, allow_colon=False):
     """

@@ -20,6 +20,22 @@
                 <label for="admin">Admin</label>
                 <input type="checkbox" id="admin" name="admin">
             </form>
+            <br>
+            <form action="{{ url_for('users') }}" method="POST">
+                <label for="name">Name</label>
+                <input type="text" id="name" name="name" placeholder="Login without Discord" maxlength="50" required>
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="register-button">Create Login Token</button>
+                <br>
+                <label for="token-admin">Admin</label>
+                <input type="checkbox" id="token-admin" name="admin">
+            </form>
+            {% if new_token %}
+            <br>
+            <label for="new-token">Login token for {{ new_name }}</label>
+            <input type="text" id="new-token" class="token" value="{{ new_token }}" readonly onclick="this.select()">
+            <p>Copy it now, it is not shown again.</p>
+            {% endif %}
         </div>
     </div>
 
@@ -30,8 +46,8 @@
         <table class="clients-table">
             <thead>
                 <tr>
-                    <th>Discord User</th>
-                    <th>Discord ID</th>
+                    <th>User</th>
+                    <th>Login</th>
                     <th>Last Login</th>
                     <th>Actions</th>
                 </tr>
@@ -40,7 +56,7 @@
                 {% for user in users %}
                 <tr>
                     <td>{{ user.name or '-' }}{% if user.admin %} (admin){% endif %}</td>
-                    <td>{{ user.discord_id }}</td>
+                    <td>{% if user.discord_id %}Discord {{ user.discord_id }}{% else %}Token{% endif %}</td>
                     {% if user.last_login_date %}
                     <td>{{ user.last_login_date.strftime("%Y-%m-%d %H:%M:%S") }}</td>
                     {% else %}

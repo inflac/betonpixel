@@ -261,24 +261,33 @@ class Uploads(db.Model):
 class Users(db.Model):
     __tablename__ = 'users'
     id = db.Column(db.Integer, primary_key=True)
-    discord_id = db.Column(db.String(20), unique=True, nullable=False)
-    name = db.Column(db.String(100), nullable=False)     # Only shown, empty until the first login
+    # What the user logs in with, exactly one of the two is set
+    discord_id = db.Column(db.String(20), unique=True, nullable=True)
+    token_hash = db.Column(db.String(64), unique=True, nullable=True)
+    name = db.Column(db.String(100), nullable=False)     # With Discord empty until the first login
     admin = db.Column(db.Boolean, nullable=False, default=False)
     last_login_date = db.Column(db.DateTime, nullable=True, default=None)
 
     @classmethod
-    def add_user(cls, discord_id: str, admin: bool = False) -> bool:
-        """
-        Add a new user to the users table.
+    def find(cls, **login):
+        """Return the user with the given discord_id or token_hash, None if there is none."""
+        return cls.query.filter_by(**login).first()
 
-        :param discord_id: The Discord ID of the user.
-        :param admin: Whether the user has admin privileges.
+    @classmethod
+    def add_user(cls, discord_id: str = None, token_hash: str = None, name: str = '', admin: bool = False) -> bool:
+        """
+        Add a new user to the users table, either with a Discord ID or with a login token and a name.
+
         :return: True if the user is added successfully, False on error or if the user already exists.
         """
-        if cls.get_by_discord_id(discord_id):
-            logger.warning(f"User '{discord_id}' already exists in the users table.")
+        if token_hash:
+            exists = cls.query.filter(cls.token_hash.isnot(None), cls.name == name).first()
+        else:
+            exists = cls.find(discord_id=discord_id)
+        if exists:
+            logger.warning(f"User '{name or discord_id}' already exists in the users table.")
             return False
-        db.session.add(cls(discord_id=discord_id, name='', admin=admin))
+        db.session.add(cls(discord_id=discord_id, token_hash=token_hash, name=name, admin=admin))
         return commit_db_changes()
 
     @classmethod
@@ -295,11 +304,6 @@ class Users(db.Model):
             return False
         db.session.delete(user)
         return commit_db_changes()
-
-    @classmethod
-    def get_by_discord_id(cls, discord_id: str):
-        """Return the user with the Discord ID, None if there is none."""
-        return cls.query.filter_by(discord_id=discord_id).first()
 
     @classmethod
     def get_all_users(cls) -> list:

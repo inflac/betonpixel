@@ -210,6 +210,13 @@ input:focus, select:focus {
     display: none;
 }
 
+.token {
+    width: 32ch;
+    max-width: 90%;
+    box-sizing: content-box;
+    font-family: monospace;
+}
+
 .advanced summary {
     display: inline-block;
     margin-bottom: 15px;
