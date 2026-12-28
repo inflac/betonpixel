@@ -53,7 +53,8 @@ app.config['SESSION_COOKIE_SECURE'] = True
 app.config['SESSION_COOKIE_HTTPONLY'] = True
 app.config['SESSION_COOKIE_SAMESITE'] = 'lax'
 
-socketio = SocketIO(app, cors_allowed_origins=["http://127.0.0.1:5000"])
+# Without cors_allowed_origins only pages from this server can connect, whatever its address is
+socketio = SocketIO(app)
 
 
 # Every folder static/themes/<id>/ with a theme.css is a theme, the display name is the id in upper case
@@ -296,7 +297,6 @@ def update_config():
 @app.route("/get_config", methods=["GET"])
 def get_config():
     secret = request.headers.get("X-API-Token")
-    print(secret)
     if not secret: return redirect(url_for("index"))
 
     ip = request.headers.get('X-Forwarded-For', request.remote_addr)

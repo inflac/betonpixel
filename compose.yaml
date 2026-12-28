@@ -1,0 +1,26 @@
+# Start:  docker compose up -d --build
+# Logs:   docker compose logs -f
+# Stop:   docker compose down
+#
+# Needs a .env file, see dot-env-example.
+services:
+  server:
+    build:
+      context: .
+      network: host # Also works where the DNS server is not reachable from Docker's network
+    image: betonpixel-server
+    restart: unless-stopped
+    init: true
+    # The server recognizes the clients by their IP. Behind Docker's own network, clients on this
+    # computer (and all IPv6 clients) would have the IP of Docker instead. Linux only.
+    network_mode: host
+    # Owner of the two folders below
+    user: "${PUID:-1000}:${PGID:-1000}"
+    env_file: .env
+    environment:
+      UPLOAD_FOLDER: static/uploads
+      LISTEN: "${LISTEN:-127.0.0.1:5000}"
+    volumes:
+      - ./server/instance:/app/instance # Database and original image
+      - ./server/static/uploads:/app/static/uploads
+      - /etc/localtime:/etc/localtime:ro # Time zone

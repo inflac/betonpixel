@@ -1,0 +1,7 @@
+# Only what the server needs, no secrets and no data
+*
+!requirements.txt
+!server
+server/instance
+server/static/uploads
+**/__pycache__

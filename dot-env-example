@@ -6,3 +6,7 @@ UPLOAD_FOLDER="static/uploads"
 FLASK_SECRET_KEY="test"
 
 ADMIN_GITHUB_USERNAME="ENTER_THE_PAGE_ADMINS_GITHUB_USERNAME_HERE"
+
+# Only for Docker: address and port of the server.
+# 127.0.0.1 = only this computer, 0.0.0.0 = clients on other computers can connect, too
+LISTEN="127.0.0.1:5000"
