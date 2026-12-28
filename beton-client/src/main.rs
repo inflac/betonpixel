@@ -304,7 +304,7 @@ fn main() {
             Ok(cfg) if current.as_ref() == Some(&cfg) => {}
             Ok(cfg) => {
                 if announced.as_ref() != Some(&cfg) {
-                    log!("🔄 Neue Konfiguration erkannt");
+                    log!("Neue Konfiguration erkannt");
                     cfg.print_changes(announced.as_ref());
                     announced = Some(cfg.clone());
                 }

@@ -210,10 +210,6 @@ input:focus, select:focus {
     display: none;
 }
 
-.problem::before {
-    content: "\26A0  "; /* Warning sign */
-}
-
 .advanced summary {
     display: inline-block;
     margin-bottom: 15px;
