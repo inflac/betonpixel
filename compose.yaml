@@ -3,7 +3,7 @@
 # Stop:   docker compose down
 #
 # Dashboard:  http://127.0.0.1:5000 on this computer, https://<IP>:5443 on other devices
-# Clients:    --server http://<IP>:5000
+# Clients:    --server http://<IP>:5000, with IPv6 in brackets: --server "http://[<IP>]:5000"
 #
 # Needs a .env file, see dot-env-example.
 services:
@@ -17,7 +17,7 @@ services:
     # The server recognizes the clients by their IP. Behind Docker's own network, clients on this
     # computer (and all IPv6 clients) would have the IP of Docker instead. Linux only.
     network_mode: host
-    # Owner of the two folders below
+    # Owner of the two folders below, 0:0 if Docker runs rootless
     user: "${PUID:-1000}:${PGID:-1000}"
     env_file: .env
     environment:

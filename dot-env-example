@@ -12,10 +12,13 @@ FLASK_SECRET_KEY=""
 # The number, not the name. The page shows it if you log in without being registered.
 ADMIN_DISCORD_ID="ENTER_THE_PAGE_ADMINS_DISCORD_ID_HERE"
 
-# Only for Docker: address of the server, without a port.
-# 127.0.0.1 = only this computer, 0.0.0.0 = other computers and phones can connect, too
+# Only for Docker: address of the server, without a port. Separate several addresses with spaces.
+# 127.0.0.1 = only this computer
+# 0.0.0.0   = other computers and phones can connect, too. Clients only with IPv4
+# ::        = the same with IPv4 and IPv6
 LISTEN="127.0.0.1"
 
 # Only for Docker: owner of server/instance and server/static/uploads, see: id -u and id -g
+# If Docker runs rootless (docker info shows "rootless"), both have to be 0. That is your own user there.
 PUID=1000
 PGID=1000

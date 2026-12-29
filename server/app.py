@@ -16,10 +16,10 @@ from datetime import datetime
 
 from models import db, Config, Clients, ActiveClients, Users
 from filehandler import sanitize_file, safe_file
-from utils import sanitize_string, generate_random, hash_token, is_valid_ip, is_valid_discord_id, positive_int
+from utils import sanitize_string, generate_random, hash_token, normalize_ip, is_valid_discord_id, positive_int
 from patterns import PATTERNS, SECTION_MODES, DEFAULT_SECTION_SIZE, valid_pattern, valid_section_mode
 from protocols import PROTOCOLS, valid_protocol, protocol_problem
-from images import MAX_SIDE, original_path, render, image_info
+from images import MAX_SIDE, original_path, render, image_info, image_name
 
 load_dotenv()
 
@@ -82,6 +82,8 @@ def redirect_to_https():
     host = urlparse(request.host_url).hostname
     if (port and not request.is_secure and host not in ('127.0.0.1', 'localhost')
             and request.method == 'GET' and 'text/html' in request.headers.get('Accept', '')):
+        if ':' in host:                                 # IPv6
+            host = f"[{host}]"
         return redirect(f"https://{host}:{port}{request.full_path.rstrip('?')}")
 
 
@@ -174,19 +176,13 @@ def index():
 @app.route('/dashboard', methods=['GET'])
 @login_required
 def dashboard():
-    uploads_content = os.listdir(os.path.join("static", "uploads"))
-    if len(uploads_content) > 1:
-        logger.error("handle this case where uploadsfolder contains multiple images")
-        error_page("An error occurred on the server side.")
-    elif len(uploads_content) == 1:
-        config = Config.get_instance()
-        return render_template('dashboard.html', image=uploads_content[0], config=config,
-                               patterns=PATTERNS, pattern=valid_pattern(config.draw_mode),
-                               section_modes=SECTION_MODES, default_section_size=DEFAULT_SECTION_SIZE,
-                               protocols=PROTOCOLS, protocol=valid_protocol(config.protocol),
-                               image_info=current_image_info(), max_side=MAX_SIDE,
-                               problem=protocol_problem(config.protocol, config.server, config.ipv6_only))
-    return render_template('index.html', config=Config.get_instance())
+    config = Config.get_instance()
+    return render_template('dashboard.html', image=image_name(app.config['UPLOAD_FOLDER']), config=config,
+                           patterns=PATTERNS, pattern=valid_pattern(config.draw_mode),
+                           section_modes=SECTION_MODES, default_section_size=DEFAULT_SECTION_SIZE,
+                           protocols=PROTOCOLS, protocol=valid_protocol(config.protocol),
+                           image_info=current_image_info(), max_side=MAX_SIDE,
+                           problem=protocol_problem(config.protocol, config.server, config.ipv6_only))
 
 @app.route('/clients', methods=['GET', 'POST'])
 @login_required
@@ -194,17 +190,16 @@ def clients():
     if request.method == "GET":
         return render_template("clients.html", clients=Clients.get_all_clients())
     if request.method == "POST":
-        ip = sanitize_string(request.form.get("ip"))
-        if is_valid_ip(ip):
+        ip = normalize_ip(request.form.get("ip", ""))
+        if ip:
             Clients.add_client(ip, generate_random())
             return redirect(url_for("clients"))
-        return error_page("The entered string does not match the format of IPv4 or IPv6")
+        return error_page("This is not an IPv4 or IPv6 address")
 
 @app.route("/kick_client", methods=["POST"])
 @login_required
 def kick_client():
-    ip = sanitize_string(request.args.get("ip"))
-    Clients.remove_client(ip)
+    Clients.remove_client(request.args.get("ip"))
     return redirect(url_for("clients"))
 
 @app.route('/users', methods=['GET', 'POST'])
@@ -336,7 +331,7 @@ def get_config():
     secret = request.headers.get("X-API-Token")
     if not secret: return redirect(url_for("index"))
 
-    ip = request.headers.get('X-Forwarded-For', request.remote_addr)
+    ip = normalize_ip(request.headers.get('X-Forwarded-For', request.remote_addr))
     client = Clients.get_client_by_ip(ip)
     if client and ip == client.ip and client.secret == secret:
         config = Config.to_dict()
@@ -361,6 +356,7 @@ def get_config():
         part, parts = ActiveClients.check_in(ip, instance)
         config["part"], config["parts"] = (part, parts) if mode == "split" else (0, 1)
         return jsonify(config)
+    logger.warning(f"No config for the client {ip}: {'wrong token' if client else 'not registered'}")
     return redirect(url_for("index"))
 
 def current_theme() -> str:

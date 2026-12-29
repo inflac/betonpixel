@@ -91,6 +91,12 @@ def render(instance_folder: str, upload_folder: str, width, height):
     return path
 
 
+def image_name(upload_folder: str):
+    """File name of the image the clients draw, None if there is no image."""
+    path = _single_file(upload_folder)
+    return path and os.path.basename(path)
+
+
 def image_info(instance_folder: str, upload_folder: str) -> dict:
     """Sizes of the image the clients draw and of the original, None if there is no image."""
     size = _size(_single_file(upload_folder))

@@ -145,6 +145,10 @@ input:focus, select:focus {
     overflow: hidden;         /* Ensure content doesn't overflow */
 }
 
+.image-item[hidden] {
+    display: none;
+}
+
 .image-item img {
     width: 100%;             /* Make sure the image takes up full width of the container */
     height: 100%;            /* Make sure the image takes up full height of the container */

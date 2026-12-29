@@ -102,13 +102,11 @@
             <input autocomplete="off" type="number" min="1" max="{{ max_side }}" id="image-height" name="image-height" value="{{ config.image_height or '' }}">
         </div>
         <div class="image-container">
-            {% if image %}
-            <div class="image-item">
+            <div class="image-item" id="image-item" {% if not image %}hidden{% endif %}>
                 <div class="image-wrapper">
-                    <img id="image" src="{{ url_for('static', filename='uploads/' + image) }}?t={{ config.last_update.timestamp() if config.last_update }}" alt="{{ image }}">
+                    <img id="image" {% if image %}src="{{ url_for('static', filename='uploads/' + image) }}?t={{ config.last_update.timestamp() if config.last_update }}"{% endif %} alt="{{ image or '' }}">
                 </div>
             </div>
-            {% endif %}
         </div>
     </div>
 {% endblock %}
@@ -155,6 +153,7 @@
                 var newImageUrl = data.image_url + '?t=' + new Date().getTime(); // Timestamp as cache-buster
                 
                 imageElement.src = newImageUrl;  // Update the image source
+                document.getElementById('image-item').hidden = false; // Hidden until the first upload
                 imageInfo = data;
                 showImageSize(data);
             }
@@ -230,7 +229,10 @@
 
         // Show the size of the image the clients get
         function showImageSize(info) {
-            if (!info.width) return;
+            if (!info.width) {
+                document.querySelector('#image-size').textContent = 'No image yet, upload one above.';
+                return;
+            }
             const scaled = info.width !== info.original_width || info.height !== info.original_height;
             document.querySelector('#image-size').textContent = `${info.width} × ${info.height} px`
                 + (scaled ? ` (original: ${info.original_width} × ${info.original_height} px)` : '');

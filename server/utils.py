@@ -1,4 +1,5 @@
 import hashlib
+import ipaddress
 import json
 import logging
 import os
@@ -53,23 +54,18 @@ def is_valid_discord_id(content: str) -> bool:
     return bool(re.fullmatch(r'[0-9]{17,20}', content))
 
 
-def is_valid_ip(ip_string: str) -> bool:
+def normalize_ip(content: str):
     """
-    Check if a given string is a valid IPv4 or IPv6 address.
+    Return an IPv4 or IPv6 address in its standard form, None if it isn't one.
 
-    :param ip_string: The string to check.
-    :return: True if the string is a valid IP, False otherwise.
+    The same IPv6 address can be written in different ways, and a server that listens on ::
+    sees IPv4 addresses as ::ffff:1.2.3.4
     """
-    # IPv4 regex
-    ipv4_regex = r'\b(?:(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\.){3}(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\b'
-
-    # IPv6 regex
-    ipv6_regex = r'\b(?:[0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}\b|::(?:[0-9a-fA-F]{1,4}:?)*[0-9a-fA-F]{1,4}?\b'
-
-    # Combined regex for IPv4 and IPv6
-    ip_regex = f'(?:{ipv4_regex})|(?:{ipv6_regex})'
-
-    return bool(re.fullmatch(ip_regex, ip_string))
+    try:
+        ip = ipaddress.ip_address(content.strip().strip("[]").split("%")[0])
+    except ValueError:
+        return None
+    return str(getattr(ip, "ipv4_mapped", None) or ip)
 
 
 def load_definitions(folder: str, fields: tuple, optional: dict = {}) -> dict:
