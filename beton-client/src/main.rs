@@ -13,6 +13,7 @@ use std::thread;
 use std::time::Duration;
 
 use clap::Parser;
+use reqwest::StatusCode;
 use reqwest::blocking::Client;
 use serde::Deserialize;
 
@@ -202,16 +203,31 @@ fn worker(
 //
 // ================= MAIN =================
 //
+/// The error with all its causes. Without them, reqwest only says that sending the request failed.
+fn with_causes(error: &dyn Error) -> String {
+    let mut text = error.to_string();
+    let mut cause = error.source();
+    while let Some(e) = cause {
+        text += &format!(": {e}");
+        cause = e.source();
+    }
+    if text.contains("certificate") {
+        text += ". Clients don't need HTTPS, use --server http://<IP>:5000";
+    }
+    text
+}
+
 fn fetch_config(client: &Client, args: &Args, instance: &str) -> Result<Config, Box<dyn Error>> {
-    let text = client
+    let response = client
         .get(format!("{}/get_config", args.server))
         .header("X-API-Token", &args.token)
         .header("X-Client-Instance", instance)
-        .send()?
-        .error_for_status()?
-        .text()?;
-    // The server answers with the start page if the token or the IP is wrong
-    serde_json::from_str(&text).map_err(|e| format!("no valid config, check token and IP ({e})").into())
+        .send()?;
+    if response.status() == StatusCode::FORBIDDEN {
+        return Err(response.text()?.into()); // The server says whether the token or the IP is wrong
+    }
+    let text = response.error_for_status()?.text()?;
+    serde_json::from_str(&text).map_err(|e| format!("the answer of the server is not a config ({e})").into())
 }
 
 /// Downloads the image and prepares everything the workers need.
@@ -300,7 +316,7 @@ fn main() {
 
     loop {
         match fetch_config(&client, &args, &instance) {
-            Err(e) => log!("Fetching the config failed: {e}"),
+            Err(e) => log!("Fetching the config failed: {}", with_causes(&*e)),
             Ok(cfg) if current.as_ref() == Some(&cfg) => {}
             Ok(cfg) => {
                 if announced.as_ref() != Some(&cfg) {

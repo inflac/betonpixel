@@ -356,8 +356,9 @@ def get_config():
         part, parts = ActiveClients.check_in(ip, instance)
         config["part"], config["parts"] = (part, parts) if mode == "split" else (0, 1)
         return jsonify(config)
-    logger.warning(f"No config for the client {ip}: {'wrong token' if client else 'not registered'}")
-    return redirect(url_for("index"))
+    problem = f"This token does not belong to {ip}" if client else f"{ip} is not registered as a client"
+    logger.warning(f"No config: {problem}")
+    return f"{problem}, see Clients on the dashboard", 403
 
 def current_theme() -> str:
     theme = request.cookies.get("theme")
